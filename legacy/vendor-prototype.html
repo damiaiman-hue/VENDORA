@@ -1,0 +1,909 @@
+<title>StallSync Vendor</title>
+<meta name="claude:search" content="StallSync vendor dashboard: a food stall business management prototype for campus vendors. Log in with a demo account, track student orders, confirm payments manually, manage inventory and menu, view sales reports and message students on WhatsApp. Looks like a modern admin dashboard with a teal sidebar, stat cards and bar charts.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout: grouped sidebar (Overview / Orders / Money / Stock & menu / Insights), section tabs per page, bottom bar on phones. Blue + violet palette. */
+:root{
+  --bg:#F3F4FB; --surface:#FFFFFF; --surface-2:#F8F9FE; --ink:#1A1B3C; --muted:#5F6389; --line:#E1E4F2;
+  --brand:#3F5BE8; --brand-ink:#FFFFFF; --brand-soft:#E8ECFE; --accent:#7A3FE0; --accent-soft:#F0E8FD;
+  --good:#17803F; --warn:#9A5B00; --crit:#BE2B2B; --info:#1E78C8; --neutral:#5E6385;
+  --side-bg:#1C1B4B; --side-ink:#C8CBF2; --side-active:#322F86; --side-label:#8E92D6; --shadow:0 1px 2px rgba(26,27,60,.05),0 6px 20px -10px rgba(26,27,60,.14);
+  --font-display:'Bricolage Grotesque','Inter',system-ui,sans-serif; --font-body:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0E0F24; --surface:#171936; --surface-2:#1E2046; --ink:#E8E9FB; --muted:#A2A5D2; --line:#2B2E5C;
+  --brand:#8EA2FF; --brand-ink:#0E1033; --brand-soft:#262A63; --accent:#B794FF; --accent-soft:#2D2159;
+  --good:#4CC57D; --warn:#F2B84B; --crit:#FF7B7B; --info:#6CC0FF; --neutral:#A4A8D0;
+  --side-bg:#0A0B1E; --side-ink:#B4B7E6; --side-active:#222558; --side-label:#7C80C4; --shadow:0 1px 2px rgba(0,0,0,.4),0 6px 20px -8px rgba(0,0,0,.5);color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0E0F24; --surface:#171936; --surface-2:#1E2046; --ink:#E8E9FB; --muted:#A2A5D2; --line:#2B2E5C;
+  --brand:#8EA2FF; --brand-ink:#0E1033; --brand-soft:#262A63; --accent:#B794FF; --accent-soft:#2D2159;
+  --good:#4CC57D; --warn:#F2B84B; --crit:#FF7B7B; --info:#6CC0FF; --neutral:#A4A8D0;
+  --side-bg:#0A0B1E; --side-ink:#B4B7E6; --side-active:#222558; --side-label:#7C80C4; --shadow:0 1px 2px rgba(0,0,0,.4),0 6px 20px -8px rgba(0,0,0,.5);color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-family:var(--font-display);margin:0;text-wrap:balance;letter-spacing:-.01em}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:var(--brand)}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px;border-radius:6px}
+.num{font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* buttons */
+.btn{display:inline-flex;align-items:center;gap:8px;justify-content:center;border:1px solid var(--line);background:var(--surface);padding:8px 14px;border-radius:10px;font-weight:500;line-height:1.2;white-space:nowrap}
+.btn:hover{background:var(--surface-2)}
+.btn.primary{background:var(--brand);border-color:var(--brand);color:var(--brand-ink)}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.accent{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.accent:hover{filter:brightness(1.07)}
+.btn.wa{background:#1FA855;border-color:#1FA855;color:#fff}
+.btn.wa:hover{filter:brightness(1.07)}
+.btn.danger{color:var(--crit)}
+.btn.sm{padding:6px 10px;font-size:13px;border-radius:8px}
+.btn.icon{padding:8px}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.field>label,.lbl{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.02em}
+.inp{width:100%;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:9px 12px;min-width:0}
+.inp:focus{outline:2px solid var(--brand);outline-offset:0;border-color:var(--brand)}
+textarea.inp{resize:vertical;min-height:84px}
+.switch{position:relative;width:38px;height:22px;flex:none}
+.switch input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer;z-index:1}
+.switch i{position:absolute;inset:0;border-radius:99px;background:var(--line);transition:.15s}
+.switch i::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:.15s;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+.switch input:checked+i{background:var(--brand)}
+.switch input:checked+i::after{transform:translateX(16px)}
+.switch input:focus-visible+i{outline:2px solid var(--brand);outline-offset:2px}
+.switch input:disabled{cursor:not-allowed}.switch input:disabled+i{opacity:.45}
+
+/* pills */
+.pill{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:600;white-space:nowrap;--c:var(--neutral);color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent)}
+.pill::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--c)}
+.pill.pending{--c:var(--warn)}.pill.confirmed{--c:var(--info)}.pill.preparing{--c:var(--accent)}.pill.ready{--c:var(--brand)}
+.pill.completed,.pill.good{--c:var(--good)}.pill.cancelled,.pill.crit{--c:var(--crit)}.pill.warn{--c:var(--warn)}.pill.neutral{--c:var(--neutral)}.pill.info{--c:var(--info)}
+.pill.cancelled{--c:var(--neutral)}
+.badge{min-width:20px;height:20px;padding:0 6px;border-radius:99px;background:#7A3FE0;color:#fff;font-size:11px;font-weight:700;display:inline-grid;place-items:center;margin-left:auto}
+
+/* login */
+.login{min-height:100%;display:grid;grid-template-columns:1.1fr 1fr}
+.login-art{background:var(--side-bg);color:#E6F5F2;padding:48px;display:flex;flex-direction:column;justify-content:space-between;gap:32px;position:relative;overflow:hidden}
+.login-art::before{content:"";position:absolute;right:-120px;top:-120px;width:420px;height:420px;border-radius:50%;background:radial-gradient(circle,rgba(122,63,224,.6),transparent 65%)}
+.login-art::after{content:"";position:absolute;left:-80px;bottom:-140px;width:380px;height:380px;border-radius:50%;background:radial-gradient(circle,rgba(63,91,232,.5),transparent 65%)}
+.login-art>*{position:relative;z-index:1}
+.login-art h1{font-size:clamp(30px,4vw,46px);line-height:1.08;max-width:14ch}
+.login-art p{color:#B4B8EE;max-width:42ch;margin:14px 0 0}
+.mini-stats{display:flex;gap:12px;flex-wrap:wrap}
+.mini-stats div{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:12px 16px}
+.mini-stats b{display:block;font-family:var(--font-display);font-size:22px}
+.mini-stats span{font-size:12px;color:#B4B8EE}
+.login-form{display:grid;place-items:center;padding:32px max(16px,env(safe-area-inset-right,0px)) 32px max(16px,env(safe-area-inset-left,0px))}
+.login-card{width:100%;max-width:400px;display:flex;flex-direction:column;gap:18px}
+.login-card h2{font-size:28px}
+.demo-accts{display:grid;gap:8px}
+.acct{display:flex;align-items:center;gap:12px;text-align:left;border:1px dashed var(--line);background:var(--surface);border-radius:12px;padding:10px 12px;width:100%}
+.acct:hover{border-color:var(--brand);background:var(--brand-soft)}
+.acct small{display:block;color:var(--muted)}
+.err{color:var(--crit);font-size:13px;min-height:18px}
+.logo{display:flex;align-items:center;gap:10px;font-family:var(--font-display);font-weight:700;font-size:20px}
+.logo-mark{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#3F5BE8,#7A3FE0);display:grid;place-items:center;color:#fff}
+
+/* app shell */
+.app{display:grid;grid-template-columns:250px minmax(0,1fr);min-height:100%}
+.side{background:var(--side-bg);color:var(--side-ink);position:sticky;top:0;height:100dvh;display:flex;flex-direction:column;padding:20px 14px;gap:20px;z-index:30}
+.side .logo{color:#fff;padding:0 8px}
+.nav{display:flex;flex-direction:column;gap:2px;overflow:auto;margin:0 -6px;padding:0 6px}
+.nav-g{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.09em;color:var(--side-label);padding:14px 12px 4px}
+.nav-g:first-child{padding-top:0}
+.nav a{display:flex;align-items:center;gap:12px;padding:8px 12px;border-radius:10px;color:var(--side-ink);text-decoration:none;font-weight:500}
+.nav a:hover{background:rgba(255,255,255,.07)}
+.nav a[aria-current="page"]{background:var(--side-active);color:#fff}
+.side-foot{margin-top:auto;display:flex;flex-direction:column;gap:12px}
+.vcard{display:flex;gap:10px;align-items:center;background:rgba(255,255,255,.07);border-radius:12px;padding:10px}
+.vcard b{color:#fff;display:block;line-height:1.25}.vcard small{color:#A9ADE6}
+.avatar{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,var(--brand),var(--accent));color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px;flex:none}
+.avatar.sm{width:32px;height:32px;font-size:12px;background:var(--brand-soft);color:var(--brand)}
+.avatar.lg{width:42px;height:42px;font-size:14px}
+.side .btn{background:transparent;border-color:rgba(255,255,255,.18);color:var(--side-ink)}
+.side .btn:hover{background:rgba(255,255,255,.08)}
+.scrim{display:none}
+.main{min-width:0;display:flex;flex-direction:column}
+.topbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding:12px max(16px,env(safe-area-inset-right,0px)) 12px max(16px,env(safe-area-inset-left,0px));display:flex;align-items:center;gap:12px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:40;background:var(--bg)}
+.topbar h1{font-size:22px}
+.topbar .date{color:var(--muted);font-size:13px}
+.topbar .grow{flex:1;min-width:0}
+.open-toggle{display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:var(--surface);border-radius:99px;padding:5px 12px 5px 6px;font-weight:600;font-size:13px}
+.hamb{display:none}
+.content{padding:22px max(16px,env(safe-area-inset-right,0px)) 48px max(16px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:18px;max-width:1280px;width:100%}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:var(--shadow);min-width:0}
+.card-h{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap;margin-bottom:14px}
+.card-h h2{font-size:17px}
+.card-h .sub{color:var(--muted);font-size:13px}
+.grid{display:grid;gap:16px;align-items:start}
+.g-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g-2{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)}
+.g-2b{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+.g-4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.stat{display:flex;gap:14px;align-items:flex-start;text-align:left;width:100%}
+button.stat{cursor:pointer;font:inherit;color:inherit}
+button.stat:hover{border-color:var(--brand)}
+.stat .ico{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:color-mix(in srgb,var(--c,var(--brand)) 14%,transparent);color:var(--c,var(--brand));flex:none}
+.stat .k{color:var(--muted);font-size:13px;font-weight:500}
+.stat .v{font-family:var(--font-display);font-size:28px;font-weight:700;line-height:1.15;letter-spacing:-.02em}
+.stat .s{color:var(--muted);font-size:12.5px;margin-top:2px}
+.hero{background:linear-gradient(120deg,#3F5BE8,#7A3FE0);color:#fff;border:0;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.hero h2{font-size:22px;color:#fff}.hero p{margin:4px 0 0;color:rgba(255,255,255,.82)}
+.hero .btn{background:#fff;color:#2B2A7A;border-color:#fff}
+.hero [data-theme-dummy]{}
+
+/* tables */
+.tbl-wrap{overflow-x:auto;margin:0 -4px;padding:0 4px}
+table{width:100%;border-collapse:collapse;min-width:640px}
+th{text-align:left;font-size:12px;color:var(--muted);font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap;letter-spacing:.02em}
+td{padding:11px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+tr:last-child td{border-bottom:0}
+td.r,th.r{text-align:right}
+tr.hl td{background:color-mix(in srgb,var(--warn) 9%,transparent)}
+.who{display:flex;gap:10px;align-items:center;min-width:0}
+.who b{display:block;line-height:1.25}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:99px;padding:6px 12px;font-weight:500;font-size:13px;display:inline-flex;gap:8px;align-items:center}
+.chip small{background:var(--bg);border-radius:99px;padding:0 7px;font-weight:600;color:var(--muted)}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip[aria-pressed="true"] small{background:rgba(255,255,255,.2);color:inherit}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;padding:3px;background:var(--surface-2)}
+.seg button{border:0;background:transparent;padding:5px 12px;border-radius:7px;font-weight:500;font-size:13px;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.toolbar{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.search{position:relative;flex:1;min-width:200px;max-width:340px}
+.search svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--muted)}
+.search .inp{padding-left:36px}
+
+/* orders */
+.ord{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px;box-shadow:var(--shadow)}
+.ord.unpaid{background:color-mix(in srgb,var(--warn) 7%,var(--surface));border-color:color-mix(in srgb,var(--warn) 45%,var(--line))}
+.ord.cancelled{opacity:.72}
+.ord-head{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ord-head .id{font-family:var(--font-display);font-weight:700;font-size:16px}
+.ord-body{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.5fr) auto;gap:16px;align-items:center}
+.items{color:var(--ink);min-width:0}
+.items span{display:block}
+.meta{display:flex;gap:22px}
+.meta small{display:block;color:var(--muted);font-size:12px}.meta b{font-size:15px}
+.ord-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-top:1px dashed var(--line);padding-top:12px}
+.ord-actions .inp{width:auto;padding:6px 10px;border-radius:8px;font-size:13px}
+.ord-actions .sp{flex:1}
+.phone{font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px}
+.olist{display:flex;flex-direction:column;gap:12px}
+.empty{padding:36px 12px;text-align:center;color:var(--muted)}
+.pipe{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.pipe button{border:1px solid var(--line);background:var(--surface-2);border-radius:12px;padding:10px 12px;text-align:left}
+.pipe button:hover{border-color:var(--brand)}
+.pipe b{font-family:var(--font-display);font-size:22px;display:block}
+.pipe span{font-size:12px;color:var(--muted)}
+.pipe .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--c)}
+
+/* lists */
+.rows{display:flex;flex-direction:column}
+.row{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);min-width:0}
+.row:last-child{border-bottom:0}
+.row .grow{flex:1;min-width:0}
+.row .grow b,.row .grow span{overflow:hidden;text-overflow:ellipsis}
+.alert{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:12px;background:color-mix(in srgb,var(--warn) 10%,var(--surface));border:1px solid color-mix(in srgb,var(--warn) 35%,var(--line))}
+.alert svg{color:var(--warn);margin-top:2px}
+.note{background:var(--brand-soft);border-radius:12px;padding:10px 14px;color:var(--ink);font-size:13px}
+
+/* chart */
+.chart{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:200px auto;column-gap:10px}
+.yax{display:flex;flex-direction:column;justify-content:space-between;text-align:right;color:var(--muted);font-size:11px;padding-bottom:0;font-variant-numeric:tabular-nums}
+.yax span{transform:translateY(-50%)}.yax span:last-child{transform:translateY(50%)}
+.plot{position:relative;display:flex;align-items:flex-end;gap:2px;border-bottom:1px solid var(--line)}
+.plot .gl{position:absolute;left:0;right:0;border-top:1px solid var(--line);opacity:.6;pointer-events:none}
+.bar{flex:1;min-width:0;height:100%;display:flex;align-items:flex-end;position:relative;z-index:1;padding:0 1px;border:0;background:transparent;cursor:default}
+.bar i{display:block;width:100%;background:var(--brand);border-radius:4px 4px 0 0;min-height:2px;opacity:.78;transition:opacity .12s}
+.bar.today i{background:var(--accent);opacity:1}
+.bar:hover i,.bar:focus-visible i{opacity:1}
+.xax{grid-column:2;display:flex;gap:2px;margin-top:6px;color:var(--muted);font-size:11px}
+.xax span{flex:1;text-align:center;min-width:0;white-space:nowrap;overflow:visible}
+.xax.dense span:not(.show){visibility:hidden}
+.legend{display:flex;gap:16px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin-top:10px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+#tip{position:fixed;z-index:100;pointer-events:none;background:var(--ink);color:var(--bg);padding:7px 10px;border-radius:8px;font-size:12px;line-height:1.4;opacity:0;transition:opacity .08s;max-width:220px}
+.hbar{display:grid;grid-template-columns:minmax(90px,1.2fr) minmax(0,2fr) auto;gap:10px;align-items:center;padding:6px 0}
+.hbar .t{height:10px;background:var(--bg);border-radius:99px;overflow:hidden}
+.hbar .t i{display:block;height:100%;background:var(--brand);border-radius:99px}
+.hbar:first-child .t i{background:var(--accent)}
+.split{display:flex;gap:2px;height:14px}
+.split i{display:block;border-radius:4px;min-width:3px}
+
+/* inventory & menu */
+.lvl{height:6px;border-radius:99px;background:var(--bg);overflow:hidden;min-width:70px}
+.lvl i{display:block;height:100%;background:var(--good);border-radius:99px}
+.lvl.low i{background:var(--warn)}.lvl.out i{background:var(--crit)}
+.stepper{display:inline-flex;align-items:center;gap:4px}
+.stepper .inp{width:76px;padding:6px 8px;text-align:center}
+.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}
+.mi{background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;box-shadow:var(--shadow)}
+.mi.off .tile{filter:grayscale(.85)}
+.tile{aspect-ratio:16/9;display:grid;place-items:center;background:linear-gradient(135deg,var(--brand-soft),var(--accent-soft));color:var(--brand);position:relative;overflow:hidden}
+.tile svg{width:64px;height:64px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.tile img{width:100%;height:100%;object-fit:cover;position:absolute;inset:0}
+.mi .body{padding:14px;display:flex;flex-direction:column;gap:8px;flex:1}
+.mi .price{font-family:var(--font-display);font-weight:700;font-size:18px;white-space:nowrap}
+.mi p{margin:0;color:var(--muted);font-size:13px}
+.mi .foot{display:flex;gap:8px;align-items:center;margin-top:auto;padding-top:8px;border-top:1px dashed var(--line)}
+.mi .tag{position:absolute;left:10px;top:10px}
+
+/* modal */
+.modal{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:16px}
+.modal[hidden]{display:none}
+.modal .bk{position:absolute;inset:0;background:rgba(5,20,20,.55)}
+.sheet{position:relative;background:var(--surface);border-radius:18px;width:100%;max-width:560px;max-height:calc(100dvh - 32px);display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.35);border:1px solid var(--line)}
+.sheet.wide{max-width:680px}
+.sheet-h{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px;border-bottom:1px solid var(--line)}
+.sheet-h h2{font-size:19px}
+.sheet-b{padding:18px;overflow:auto;display:flex;flex-direction:column;gap:14px}
+.sheet-f{padding:14px 18px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.form2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.rrow{display:grid;grid-template-columns:minmax(0,1fr) 90px auto;gap:8px;margin-bottom:8px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 16px}
+.kv dt{color:var(--muted)}.kv dd{margin:0;text-align:right;font-weight:500}
+.log{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.log li{display:flex;gap:10px;color:var(--muted);font-size:13px}.log li b{color:var(--ink);font-weight:500}
+.log time{min-width:66px;font-variant-numeric:tabular-nums}
+.toasts{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:max(16px,env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:8px;z-index:90;max-width:min(380px,calc(100vw - 32px))}
+.toast{background:var(--ink);color:var(--bg);padding:11px 14px;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.3);display:flex;gap:10px;align-items:flex-start;animation:up .2s ease}
+.toast.warn{background:var(--warn);color:#fff}.toast.err{background:var(--crit);color:#fff}
+@keyframes up{from{transform:translateY(8px);opacity:0}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+
+/* tabs, order cards, bottom bar */
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none;margin-bottom:-4px}
+.tabs::-webkit-scrollbar{display:none}
+.tabs a{display:inline-flex;gap:8px;align-items:center;padding:10px 14px;text-decoration:none;color:var(--muted);font-weight:600;white-space:nowrap;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs a:hover{color:var(--ink)}
+.tabs a[aria-current="page"]{color:var(--brand);border-color:var(--brand)}
+.tabs small{background:var(--bg);border-radius:99px;padding:0 8px;font-size:12px;color:var(--muted)}
+.tabs a[aria-current="page"] small{background:var(--brand-soft);color:var(--brand)}
+.intro{margin:0;max-width:60ch}
+.tb-r{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:14px;align-items:start}
+.grp{display:flex;flex-direction:column;gap:10px}
+.grp+.grp{margin-top:10px}
+.grp h3{font-size:17px;display:flex;gap:10px;align-items:center}
+.grp h3 small{background:var(--brand-soft);color:var(--brand);border-radius:99px;padding:0 9px;font-family:var(--font-body);font-size:12px;font-weight:600}
+.grp p{margin:-6px 0 0}
+.oc{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:14px;box-shadow:var(--shadow)}
+.oc.is-off{opacity:.75}
+.oc-h{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.oc-h .id{font-family:var(--font-display);font-weight:700;font-size:16px}
+.oc-warn{display:flex;gap:8px;align-items:flex-start;background:color-mix(in srgb,var(--warn) 11%,transparent);color:var(--warn);border-radius:10px;padding:8px 10px;font-size:13px;font-weight:500;margin-top:-4px}
+.oc-warn svg{width:16px;height:16px;margin-top:2px}
+.oc .who .phone{display:block}
+.oc-items{list-style:none;margin:0;padding:12px 0;border-block:1px dashed var(--line);display:flex;flex-direction:column;gap:4px}
+.oc-items b{display:inline-block;min-width:26px;color:var(--brand)}
+.oc-facts{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:10px;margin:0}
+.oc-facts dt{color:var(--muted);font-size:12px}.oc-facts dd{margin:0;font-weight:600}
+.oc-act{display:flex;flex-direction:column;gap:8px}
+.oc-act .row2{display:flex;gap:8px;flex-wrap:wrap}.oc-act .row2 .btn{flex:1;min-width:0}
+.oc-act .row2.main{flex-direction:column}
+.btn.ghost{background:transparent}
+.bnav{display:none}
+@media (max-width:1100px){.g-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.g-2,.g-2b{grid-template-columns:minmax(0,1fr)}.g-4{grid-template-columns:repeat(2,minmax(0,1fr))}.ord-body{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.ord-body .meta{grid-column:1/-1}}
+@media (max-width:900px){
+  .login{grid-template-columns:1fr}.login-art{padding:28px 20px 28px max(20px,env(safe-area-inset-left,0px))}.login-art h1{max-width:none}
+  .app{grid-template-columns:minmax(0,1fr)}
+  .side{position:fixed;left:0;top:0;bottom:0;width:272px;transform:translateX(-102%);transition:transform .2s;padding-left:max(14px,env(safe-area-inset-left,0px));padding-top:max(20px,env(safe-area-inset-top,0px))}
+  .app.nav-open .side{transform:none}
+  .app.nav-open .scrim{display:block;position:fixed;inset:0;background:rgba(5,20,20,.5);z-index:25}
+  .hamb{display:inline-flex}
+  .bnav{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:22;background:var(--surface);border-top:1px solid var(--line);padding:6px max(8px,env(safe-area-inset-right,0px)) max(6px,env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px))}
+  .bnav a,.bnav button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;border:0;background:transparent;color:var(--muted);font-size:11px;font-weight:600;text-decoration:none;position:relative;border-radius:10px}
+  .bnav [aria-current="page"]{color:var(--brand);background:var(--brand-soft)}
+  .bnav .badge{position:absolute;top:0;right:calc(50% - 22px);margin:0;min-width:18px;height:18px;font-size:10px}
+  .content{padding-bottom:calc(88px + env(safe-area-inset-bottom,0px))}
+  .toasts{bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+  .open-toggle span.t{display:none}
+  .topbar .date{display:none}
+}
+@media (max-width:600px){
+  .g-stats,.g-4{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+  .stat{flex-direction:column;gap:8px}.stat .v{font-size:22px}
+  .card{padding:14px}.pipe{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ord-body{grid-template-columns:minmax(0,1fr)}.form2{grid-template-columns:1fr}
+  .topbar h1{font-size:18px}.hbar{grid-template-columns:minmax(80px,1fr) minmax(0,1.4fr) auto}
+  .modal{align-items:end;padding:0}.sheet{max-width:none;border-radius:18px 18px 0 0;max-height:92dvh}
+  .toasts{left:max(16px,env(safe-area-inset-left,0px));right:max(16px,env(safe-area-inset-right,0px));max-width:none}
+}
+</style>
+
+<div id="root"></div>
+<div id="modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="bk" data-act="closeModal"></div><div class="sheet" id="sheet"></div></div>
+<div id="toasts" class="toasts" aria-live="polite"></div>
+<div id="tip" role="tooltip"></div>
+
+<script>
+/* ============ helpers ============ */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rm=n=>'RM '+Number(n).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2});
+const q=n=>String(+(+n).toFixed(2));
+const hm=m=>{m=((Math.round(m)%1440)+1440)%1440;let h=Math.floor(m/60);const mm=m%60,ap=h>=12?'PM':'AM';h=h%12||12;return h+':'+String(mm).padStart(2,'0')+' '+ap};
+const pHM=s=>{const[a,b]=s.split(':');return +a*60+ +b};
+const initials=n=>n.split(/\s+/).filter(w=>!/^(bin|binti|a\/l|a\/p)$/i.test(w)).slice(0,2).map(w=>w[0]).join('').toUpperCase();
+const phoneFmt=p=>{const d=p.replace(/\D/g,'');return d.slice(0,3)+'-'+d.slice(3,6)+' '+d.slice(6)};
+const waNum=p=>'60'+p.replace(/\D/g,'').replace(/^0/,'');
+const hue=s=>{let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))%360;return h};
+function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const ICON={
+dash:'<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
+orders:'<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M12 11h4M12 16h4M8 11h.01M8 16h.01"/>',
+pay:'<path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5M16 13h2"/>',
+inv:'<path d="M16.5 9.4 7.5 4.2M21 16V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7zM3.3 7 12 12l8.7-5M12 22V12"/>',
+menu:'<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2M7 2v20M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3zm0 0v7"/>',
+rep:'<path d="M3 3v18h18M7 15v3M12 9v9M17 5v13"/>',
+wa:'<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z"/>',
+sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+moon:'<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/>',
+out:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+plus:'<path d="M12 5v14M5 12h14"/>',minus:'<path d="M5 12h14"/>',
+search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',x:'<path d="M18 6 6 18M6 6l12 12"/>',
+check:'<path d="M20 6 9 17l-5-5"/>',edit:'<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+trash:'<path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>',
+ham:'<path d="M3 12h18M3 6h18M3 18h18"/>',
+alert:'<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/>',
+clock:'<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+up:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
+eye:'<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',
+copy:'<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+arrow:'<path d="M5 12h14M12 5l7 7-7 7"/>',refresh:'<path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/>',
+cart:'<circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/>',
+coin:'<circle cx="12" cy="12" r="10"/><path d="M12 6v12M9 9.5c0-1 1.3-1.8 3-1.8s3 .8 3 1.8-1.3 1.7-3 2.2-3 1.2-3 2.2 1.3 1.8 3 1.8 3-.8 3-1.8"/>',
+hour:'<path d="M5 22h14M5 2h14M17 22v-4.2a2 2 0 0 0-.6-1.4L12 12l-4.4 4.4a2 2 0 0 0-.6 1.4V22M7 2v4.2a2 2 0 0 0 .6 1.4L12 12l4.4-4.4A2 2 0 0 0 17 6.2V2"/>',
+card:'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>',
+prep:'<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.4-.5-2-1-3-1.1-2.1-.2-4 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.2.4-2.3 1-3.1.4 1.4 1.2 2.1 2.5 2.1z"/>',
+bag:'<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0"/>',
+new:'<path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>'};
+const ic=(n,extra='')=>`<svg class="i ${extra}" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
+const STATUSES=['Pending','Confirmed','Preparing','Ready for Pickup','Completed','Cancelled'];
+const SCLS={'Pending':'pending','Confirmed':'confirmed','Preparing':'preparing','Ready for Pickup':'ready','Completed':'completed','Cancelled':'cancelled'};
+const ACTIVE_STOCK=['Confirmed','Preparing','Ready for Pickup','Completed'];
+const NEXT={'Pending':['Confirmed','Confirm order'],'Confirmed':['Preparing','Start preparing'],'Preparing':['Ready for Pickup','Mark ready'],'Ready for Pickup':['Completed','Complete order']};
+const METHODS=['DuitNow QR','Online Banking (FPX)',"Touch 'n Go eWallet",'Cash on pickup'];
+const MSHORT={'DuitNow QR':'DuitNow QR','Online Banking (FPX)':'FPX','Touch \'n Go eWallet':'TNG eWallet','Cash on pickup':'Cash'};
+const MPFX={'DuitNow QR':'DN','Online Banking (FPX)':'FPX',"Touch 'n Go eWallet":'TNG','Cash on pickup':'CSH'};
+
+/* ============ sample data ============ */
+const VENDORS={
+ kakros:{key:'kakros',email:'demo@warungkakros.my',name:'Warung Kak Ros',owner:'Rosnah Ahmad',short:'KR',loc:'Cafe KTDI, Kolej Tun Dr Ismail',tag:'Nasi lemak, kuih & air',base:620,seed:11},
+ pakdin:{key:'pakdin',email:'demo@dapurpakdin.my',name:'Dapur Pak Din',owner:'Zainuddin Hashim',short:'PD',loc:'Medan Selera Fakulti Komputing',tag:'Western & grill',base:560,seed:29}
+};
+const LOCK='demo123';
+function seedData(k){
+ const inv=[],menu=[],orders=[];
+ const I=(id,name,kind,unit,qty,reorder)=>inv.push({id,name,kind,unit,qty,reorder,available:true});
+ const M=(id,name,cat,price,desc,recipe,pop)=>menu.push({id,name,cat,price,desc,recipe,pop,available:true,img:null});
+ if(k==='kakros'){
+  I('i1','Beras (rice)','ingredient','kg',11.5,5);I('i2','Ayam (chicken pieces)','ingredient','pcs',26,15);I('i3','Telur (eggs)','ingredient','pcs',44,20);
+  I('i4','Sambal tumis','ingredient','kg',3.2,1.5);I('i5','Santan (coconut milk)','ingredient','L',6,3);I('i6','Ikan bilis','ingredient','kg',0.4,0.5);
+  I('i7','Sotong (squid)','ingredient','kg',0,1);I('i8','Mi kuning (noodles)','ingredient','kg',4,3);I('i9','Teh tarik premix','ingredient','sachet',46,30);
+  I('i10','Sirap bandung','ingredient','L',0.9,1);I('i11','Karipap daging','ready','pcs',12,20);I('i12','Mineral water 500ml','ready','btl',24,12);
+  M('m1','Nasi Lemak Biasa','Rice',5,'Fragrant coconut rice, sambal, ikan bilis, egg and cucumber.',{i1:.18,i4:.04,i5:.05,i6:.01,i3:1},.22);
+  M('m2','Nasi Lemak Ayam Goreng','Rice',9.5,'Our bestseller. Crispy fried chicken on coconut rice with sambal.',{i1:.18,i2:1,i4:.04,i5:.05,i6:.01,i3:1},.3);
+  M('m3','Nasi Lemak Sotong','Rice',10.5,'Sambal sotong with coconut rice. Limited daily batch.',{i1:.18,i7:.1,i4:.03,i5:.05,i3:1},.08);
+  M('m4','Mi Goreng Mamak','Noodles',7,'Wok-fried yellow noodles with egg, tofu and sweet chilli sauce.',{i8:.25,i3:1,i4:.02},.12);
+  M('m5','Karipap Daging (3 pcs)','Kuih',3,'Hot curry puffs filled with spiced beef and potato.',{i11:3},.1);
+  M('m6','Teh Tarik','Drinks',3,'Pulled milk tea, served hot or iced.',{i9:1},.12);
+  M('m7','Air Sirap Bandung','Drinks',2.5,'Rose syrup and milk over ice.',{i10:.05},.05);
+  M('m8','Air Mineral 500ml','Drinks',1.5,'Chilled mineral water.',{i12:1},.01);
+  const O=(n,name,ph,lines,ago,pk,st,pay,mt,cl)=>orders.push({n,name,phone:ph,lines,ago,pk,st,pay,mt,cl});
+  O(1049,'Nur Aisyah binti Rahman','0125550142','m2x2,m6x2',4,35,'Pending','unpaid','DuitNow QR',true);
+  O(1048,'Muhammad Haziq Iskandar','0135550178','m1x1,m7x1',9,30,'Pending','unpaid','Cash on pickup');
+  O(1047,'Lim Wei Jie','0165550119','m2x1,m5x1,m6x1',14,40,'Pending','unpaid',"Touch 'n Go eWallet",true);
+  O(1046,'Priya Nair','0115550163','m4x1,m6x1',21,25,'Confirmed','paid','DuitNow QR');
+  O(1045,'Ahmad Danial Hakimi','0145550137','m2x3',27,20,'Preparing','paid','Online Banking (FPX)');
+  O(1044,'Siti Humaira Zulkifli','0175550184','m1x2,m8x2',33,15,'Ready for Pickup','paid','DuitNow QR');
+  O(1043,'Farhan Syazwan','0185550126','m3x1,m6x1',41,10,'Ready for Pickup','unpaid','Cash on pickup');
+  O(1042,'Nurul Izzati Kamal','0195550149','m2x1,m7x1',52,0,'Completed','paid',"Touch 'n Go eWallet");
+  O(1041,'Tan Jia Hui','0125550171','m1x1,m5x1',58,-5,'Completed','paid','DuitNow QR');
+  O(1040,'Arif Haikal','0135550108','m2x2,m6x2',66,-10,'Completed','paid','Online Banking (FPX)');
+  O(1039,'Kavitha Subramaniam','0165550195','m4x2',75,-15,'Completed','paid','DuitNow QR');
+  O(1038,'Wan Adib Fikri','0115550152','m1x3,m8x1',88,-25,'Completed','unpaid','Cash on pickup');
+  O(1037,'Amirah Sofea','0145550167','m2x1,m6x1',104,-40,'Completed','paid',"Touch 'n Go eWallet");
+  O(1036,'Chong Mei Ling','0175550133','m3x1,m7x1',118,-55,'Cancelled','paid','DuitNow QR');
+  O(1035,'Irfan Zikri','0185550121','m1x2',131,-60,'Completed','paid','DuitNow QR');
+  O(1034,'Syafiqah Mohd Noor','0195550176','m2x2,m5x1',150,-80,'Completed','paid','Online Banking (FPX)');
+  O(1033,'Daniel Raj','0125550144','m4x1,m6x1',171,-95,'Completed','paid',"Touch 'n Go eWallet");
+  O(1032,'Hanis Batrisyia','0135550190','m2x1',195,-120,'Cancelled','unpaid','Cash on pickup');
+  O(1031,'Muhammad Luqman','0165550105','m1x1,m6x1',220,-140,'Completed','paid','DuitNow QR');
+  O(1030,'Nabilah Ariffin','0115550138','m2x2,m7x2',248,-170,'Completed','paid','DuitNow QR');
+  O(1029,'Zulhilmi Azmi','0145550182','m1x2,m5x1',270,-190,'Completed','paid','Cash on pickup');
+  O(1028,'Aina Dhia','0175550159','m2x1,m6x1',290,-210,'Completed','paid',"Touch 'n Go eWallet");
+ } else {
+  I('i1','Chicken chop fillet','ingredient','pcs',18,8);I('i2','Beef patty','ingredient','pcs',22,10);I('i3','Burger buns','ingredient','pcs',9,12);
+  I('i4','French fries','ingredient','kg',6,3);I('i5','Spaghetti','ingredient','kg',3,1.5);I('i6','Cheese slices','ingredient','pcs',30,15);
+  I('i7','Black pepper sauce','ingredient','L',2.5,1);I('i8','Bolognese sauce','ingredient','L',1.4,1);I('i9','Coleslaw','ingredient','kg',0,1);
+  I('i10','Lemon tea premix','ingredient','sachet',34,15);I('i11','Mineral water 500ml','ready','btl',5,12);
+  M('m1','Chicken Chop','Western',12.9,'Grilled chicken chop, black pepper sauce, fries and coleslaw.',{i1:1,i4:.15,i9:.06,i7:.08},.3);
+  M('m2','Cheese Beef Burger','Western',9.9,'Beef patty, melted cheese and house sauce in a toasted bun.',{i2:1,i3:1,i6:1,i4:.1},.28);
+  M('m3','Spaghetti Bolognese','Pasta',10.5,'Slow-cooked beef bolognese over spaghetti.',{i5:.15,i8:.12},.15);
+  M('m4','Cheesy Fries','Sides',5.5,'Crinkle fries with warm cheese dip.',{i4:.2,i6:1},.14);
+  M('m5','Ais Lemon Tea','Drinks',3.5,'Fresh lemon tea over ice.',{i10:1},.11);
+  M('m6','Air Mineral 500ml','Drinks',1.5,'Chilled mineral water.',{i11:1},.02);
+  const O=(n,name,ph,lines,ago,pk,st,pay,mt,cl)=>orders.push({n,name,phone:ph,lines,ago,pk,st,pay,mt,cl});
+  O(2031,'Muhammad Aiman Rosli','0125550201','m2x2,m5x2',5,40,'Pending','unpaid','DuitNow QR',true);
+  O(2030,'Sharifah Nadia','0135550217','m3x1,m5x1',12,30,'Pending','unpaid','Cash on pickup');
+  O(2029,'Ong Zhi Hao','0165550222','m1x1,m4x1',19,25,'Confirmed','paid',"Touch 'n Go eWallet");
+  O(2028,'Nurul Fatin Syahirah','0115550236','m2x1,m6x1',28,15,'Preparing','paid','DuitNow QR');
+  O(2027,'Harith Imran','0145550248','m1x2,m5x2',37,10,'Ready for Pickup','unpaid','Online Banking (FPX)',true);
+  O(2026,'Deepa Krishnan','0175550255','m3x2',55,-5,'Completed','paid','DuitNow QR');
+  O(2025,'Azim Zulkarnain','0185550263','m2x1,m4x1,m5x1',72,-20,'Completed','paid','Online Banking (FPX)');
+  O(2024,'Liyana Mazlan','0195550274','m1x1',90,-35,'Completed','paid','DuitNow QR');
+  O(2023,'Khairul Anwar','0125550289','m2x2',110,-50,'Cancelled','unpaid','Cash on pickup');
+  O(2022,'Teo Shu Yee','0135550291','m4x2,m5x2',135,-70,'Completed','paid',"Touch 'n Go eWallet");
+  O(2021,'Firdaus Hamzah','0165550206','m1x1,m6x1',160,-95,'Completed','paid','DuitNow QR');
+  O(2020,'Alya Qistina','0115550218','m3x1,m5x1',185,-115,'Completed','unpaid','Cash on pickup');
+  O(2019,'Mohd Syukri','0145550229','m2x1,m4x1',215,-145,'Cancelled','paid','DuitNow QR');
+  O(2018,'Janani Pillai','0175550230','m1x1,m5x1',250,-175,'Completed','paid','DuitNow QR');
+ }
+ return {inv,menu,orders};
+}
+
+/* ============ state ============ */
+const S={user:null,view:'dashboard',sub:null,accepting:true,inv:[],menu:[],orders:[],ledger:[],hist:[],seq:0,
+ f:{ord:'all',q:'',pay:'all',inv:'all',chart:'7',rep:'weekly',pt:'all'},clock0:0,loadT:Date.now(),modal:null,navOpen:false};
+const clock=()=>S.clock0+Math.floor((Date.now()-S.loadT)/60000);
+const V=()=>VENDORS[S.user];
+const invById=id=>S.inv.find(x=>x.id===id);
+const menuById=id=>S.menu.find(x=>x.id===id);
+const total=o=>o.lines.reduce((a,l)=>a+l.price*l.qty,0);
+const refn=m=>MPFX[m]+'-'+String(Math.floor(Math.random()*9e5)+1e5);
+const isLow=i=>i.qty>0&&i.qty<=i.reorder;
+const invState=i=>i.qty<=0?'out':isLow(i)?'low':'ok';
+
+function boot(k){
+ const v=VENDORS[k];S.user=k;[S.view,S.sub]=parseRoute(location.hash);
+ const real=new Date().getHours()*60+new Date().getMinutes();
+ S.clock0=(real>=540&&real<=1200)?real:765;S.loadT=Date.now();
+ const d=seedData(k);S.inv=d.inv;S.menu=d.menu;S.ledger=[];S.orders=[];
+ d.orders.forEach(s=>{
+  const t=Math.max(420,S.clock0-s.ago);
+  const lines=s.lines.split(',').map(x=>{const[id,qn]=x.split('x');const m=menuById(id);return{mid:id,name:m.name,price:m.price,qty:+qn}});
+  const o={id:'SS-'+s.n,name:s.name,phone:s.phone,lines,t,pk:Math.round((S.clock0+s.pk)/5)*5,status:s.st,pay:s.pay,method:s.mt,claimed:!!s.cl&&s.pay==='unpaid',ref:null,paidAt:null,deducted:null,
+   note:'',log:[{t,text:'Order placed by student'}]};
+  if(s.pay==='paid'){o.paidAt=t+3;o.ref=refn(s.mt);S.ledger.push({t:o.paidAt,order:o.id,kind:'payment',amount:total(o),method:s.mt,ref:o.ref,name:o.name})}
+  if(ACTIVE_STOCK.includes(o.status)){o.deducted=needs(o);o.log.push({t:t+2,text:'Order confirmed, stock deducted'})}
+  if(o.status==='Cancelled')o.log.push({t:t+6,text:'Order cancelled'});
+  if(o.status==='Completed')o.log.push({t:t+24,text:'Order completed'});
+  S.orders.push(o);
+ });
+ S.seq=Math.max(...S.orders.map(o=>+o.id.slice(3)));
+ S.ledger.sort((a,b)=>b.t-a.t);
+ // history of previous 29 days
+ const r=rng(v.seed),days=[];const today=new Date();
+ for(let d=29;d>=1;d--){const dt=new Date(today);dt.setDate(dt.getDate()-d);const wd=dt.getDay();
+  const f=(wd===0||wd===6)?.42:wd===5?.85:1;const rev=Math.round(v.base*f*(.82+r()*.4));const ords=Math.round(rev/9.6);
+  days.push({date:dt,rev,orders:ords,canc:Math.round(ords*(.02+r()*.04))});}
+ S.hist=days;
+}
+
+/* ============ stock rules ============
+ Rule: stock is deducted once when an order moves from Pending to Confirmed (or any later stage).
+ Moving back to Pending or cancelling a confirmed order returns that stock. Completing does not deduct again. */
+function needs(o){const n={};o.lines.forEach(l=>{const m=menuById(l.mid);if(!m)return;for(const[id,qn]of Object.entries(m.recipe))n[id]=(n[id]||0)+qn*l.qty});return n}
+function shortages(n){return Object.entries(n).filter(([id,qn])=>{const i=invById(id);return !i||i.qty+1e-9<qn}).map(([id,qn])=>{const i=invById(id);return i?`${i.name} (need ${q(qn)} ${i.unit}, have ${q(i.qty)})`:id})}
+function setStatus(id,st,silent){
+ const o=S.orders.find(x=>x.id===id);if(!o||o.status===st)return false;
+ const want=ACTIVE_STOCK.includes(st);const before=Object.fromEntries(S.inv.map(i=>[i.id,invState(i)]));
+ if(want&&!o.deducted){const n=needs(o);const sh=shortages(n);
+  if(sh.length){toast('Cannot move to '+st+'. Not enough stock: '+sh.join('; '),'err');render();return false}
+  for(const[k,v]of Object.entries(n))invById(k).qty=Math.max(0,+(invById(k).qty-v).toFixed(3));
+  o.deducted=n;o.log.push({t:clock(),text:'Stock deducted for '+o.id});}
+ if(!want&&o.deducted){for(const[k,v]of Object.entries(o.deducted)){const i=invById(k);if(i)i.qty=+(i.qty+v).toFixed(3)}o.deducted=null;o.log.push({t:clock(),text:'Stock returned to inventory'})}
+ o.status=st;o.log.push({t:clock(),text:'Status set to '+st});
+ S.inv.forEach(i=>{const a=invState(i);if(a!==before[i.id]&&a==='out')toast(i.name+' is sold out','warn');else if(a!==before[i.id]&&a==='low')toast('Low stock: '+i.name+' ('+q(i.qty)+' '+i.unit+' left)','warn')});
+ if(!silent){toast(o.id+' is now '+st+(st==='Completed'&&o.pay==='unpaid'?'. Payment is still outstanding.':''))}
+ render();return true;
+}
+function menuState(m){
+ if(!m.available)return{ok:false,why:'Hidden by you',manual:true};
+ let left=Infinity;
+ for(const[id,qn]of Object.entries(m.recipe)){const i=invById(id);if(!i)continue;if(!i.available)return{ok:false,why:i.name+' marked unavailable'};if(i.qty+1e-9<qn)return{ok:false,why:'Out of '+i.name};left=Math.min(left,Math.floor((i.qty+1e-9)/qn))}
+ return{ok:true,left:left===Infinity?null:left};
+}
+
+/* ============ derived numbers ============ */
+const live=()=>S.orders.filter(o=>o.status!=='Cancelled');
+const salesToday=()=>live().reduce((a,o)=>a+total(o),0);
+const collected=()=>S.orders.filter(o=>o.pay==='paid'&&o.status!=='Cancelled').reduce((a,o)=>a+total(o),0);
+const outstanding=()=>live().filter(o=>o.pay==='unpaid').reduce((a,o)=>a+total(o),0);
+const unpaidN=()=>live().filter(o=>o.pay==='unpaid');
+const pendingN=()=>S.orders.filter(o=>o.status==='Pending').length;
+const lowItems=()=>S.inv.filter(i=>invState(i)!=='ok');
+const refundDue=()=>S.orders.filter(o=>o.status==='Cancelled'&&o.pay==='paid');
+function avgOrders(){return S.hist.reduce((a,d)=>a+d.orders,0)/S.hist.length}
+function popular(days){
+ const tot={};S.menu.forEach(m=>tot[m.id]={m,u:0});
+ live().forEach(o=>o.lines.forEach(l=>{if(tot[l.mid])tot[l.mid].u+=l.qty}));
+ const shareSum=S.menu.reduce((a,m)=>a+m.pop,0)||1;
+ if(days>1)S.menu.forEach(m=>{tot[m.id].u+=Math.round((days-1)*avgOrders()*1.5*m.pop/shareSum)});
+ return Object.values(tot).sort((a,b)=>b.u-a.u);
+}
+function periodData(p){
+ const live0=live();
+ if(p==='daily'){
+  const bars=[];for(let h=7;h<=19;h++){const v=live0.filter(o=>Math.floor(o.t/60)===h).reduce((a,o)=>a+total(o),0);bars.push({label:(h%12||12)+(h>=12?'p':'a'),value:v,tip:`${hm(h*60)} hour<br><b>${rm(v)}</b>`,today:h===Math.floor(clock()/60)})}
+  return{bars,rev:salesToday(),done:S.orders.filter(o=>o.status==='Completed').length,canc:S.orders.filter(o=>o.status==='Cancelled').length,days:1,unit:'today by hour'};
+ }
+ const n=p==='weekly'?7:30;const h=S.hist.slice(-(n-1));
+ const bars=h.map(d=>({label:d.date.toLocaleDateString('en-GB',{day:'numeric',month:n>7?'short':undefined,weekday:n>7?undefined:'short'}),value:d.rev,tip:d.date.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})+`<br><b>${rm(d.rev)}</b> · ${d.orders} orders`}));
+ bars.push({label:'Today',value:salesToday(),tip:`Today so far<br><b>${rm(salesToday())}</b> · ${live0.length} orders`,today:true});
+ return{bars,rev:h.reduce((a,d)=>a+d.rev,0)+salesToday(),done:h.reduce((a,d)=>a+d.orders,0)+S.orders.filter(o=>o.status==='Completed').length,canc:h.reduce((a,d)=>a+d.canc,0)+S.orders.filter(o=>o.status==='Cancelled').length,days:n,unit:n+' days'};
+}
+function niceMax(v){if(v<=0)return 100;const e=Math.pow(10,Math.floor(Math.log10(v)));for(const m of[1,1.5,2,2.5,3,4,5,8,10]){if(m*e>=v)return m*e}return 10*e}
+function barChart(bars){
+ const max=niceMax(Math.max(...bars.map(b=>b.value)));const dense=bars.length>14;const every=dense?Math.ceil(bars.length/8):1;
+ const ticks=[4,3,2,1,0].map(i=>max*i/4);
+ return `<div class="chart" role="img" aria-label="Sales bar chart">
+ <div class="yax">${ticks.map(t=>`<span>${t>=1000?(t/1000).toFixed(t%1000?1:0)+'k':Math.round(t)}</span>`).join('')}</div>
+ <div class="plot">${[25,50,75].map(p=>`<div class="gl" style="top:${p}%"></div>`).join('')}${bars.map(b=>`<button class="bar ${b.today?'today':''}" data-tip="${esc(b.tip)}" aria-label="${esc(b.tip.replace(/<[^>]+>/g,' '))}"><i style="height:${Math.max(1,b.value/max*100)}%"></i></button>`).join('')}</div>
+ <div class="xax ${dense?'dense':''}">${bars.map((b,i)=>`<span class="${(i%every===0||i===bars.length-1)?'show':''}">${esc(b.label)}</span>`).join('')}</div></div>
+ <div class="legend"><span><i style="background:var(--brand);opacity:.78"></i>Previous days</span><span><i style="background:var(--accent)"></i>Today (live from your orders)</span></div>`;
+}
+
+/* ============ ui bits ============ */
+function toast(msg,type=''){const el=document.createElement('div');el.className='toast '+type;el.innerHTML=`${ic(type?'alert':'check')}<span>${esc(msg)}</span>`;$('#toasts').appendChild(el);setTimeout(()=>el.remove(),type==='err'?7000:4200)}
+const stPill=s=>`<span class="pill ${SCLS[s]}">${s}</span>`;
+function payPill(o){
+ if(o.status==='Cancelled'){return o.pay==='paid'?'<span class="pill crit">Refund due</span>':o.pay==='refunded'?'<span class="pill neutral">Refunded</span>':'<span class="pill neutral">No payment due</span>'}
+ return o.pay==='paid'?'<span class="pill good">Paid</span>':'<span class="pill warn">Unpaid</span>';
+}
+const ART={
+ bowl:'<path d="M10 30h44a22 22 0 0 1-44 0z"/><path d="M22 56h20"/><path d="M24 22c-2-3 2-5 0-8M32 22c-2-3 2-5 0-8M40 22c-2-3 2-5 0-8"/>',
+ noodle:'<path d="M10 32h44a22 22 0 0 1-44 0z"/><path d="M20 25c4-6 8 6 12 0s8 6 12 0"/><path d="M22 56h20"/><path d="M46 6 38 26"/>',
+ cup:'<path d="M16 18h32l-4 34a4 4 0 0 1-4 3H24a4 4 0 0 1-4-3z"/><path d="M14 18h36M36 6l-4 12M19 30h26"/>',
+ bottle:'<path d="M27 6h10v8l5 8v32a4 4 0 0 1-4 4H26a4 4 0 0 1-4-4V22l5-8z"/><path d="M22 30h20M22 44h20"/>',
+ puff:'<path d="M8 46c0-14 10-24 24-24s24 10 24 24z"/><path d="M12 52h40M18 46l3-8M28 46l2-12M38 46l-2-12M48 46l-3-8"/>',
+ burger:'<path d="M10 28a22 14 0 0 1 44 0z"/><path d="M8 36h48M10 44h44"/><path d="M12 44a4 4 0 0 0 4 8h32a4 4 0 0 0 4-8"/>',
+ fries:'<path d="M16 30h32l-4 26H20z"/><path d="M22 30 20 10M30 30V6M38 30l2-22M46 30l4-16"/>',
+ chicken:'<path d="M40 8a14 14 0 0 1 0 28l-6-2-14 14a5 5 0 1 1-7-7L27 27l-2-6A14 14 0 0 1 40 8z"/>',
+ plate:'<circle cx="32" cy="32" r="22"/><circle cx="32" cy="32" r="13"/>'};
+function artKind(m){const n=((m.name||'')+' '+(m.cat||'')).toLowerCase();
+ if(/mineral|water/.test(n))return'bottle';if(/teh|tea|sirap|lemon|juice|kopi|coffee|drink/.test(n))return'cup';
+ if(/nasi|rice/.test(n))return'bowl';if(/mi |mee|noodle|spaghetti|pasta/.test(n))return'noodle';
+ if(/karipap|kuih|puff|curry/.test(n))return'puff';if(/burger/.test(n))return'burger';if(/fries|chips/.test(n))return'fries';if(/chicken|ayam/.test(n))return'chicken';return'plate'}
+const tile=m=>`<div class="tile">${m.img?`<img src="${m.img}" alt="">`:`<svg viewBox="0 0 64 64" aria-hidden="true">${ART[artKind(m)]}</svg>`}</div>`;
+function openModal(fn,opts={}){S.modal={fn,opts};const sh=$('#sheet');sh.className='sheet'+(opts.wide?' wide':'');sh.innerHTML=fn();$('#modal').hidden=false;const f=sh.querySelector('[autofocus],input:not([type=hidden]),select,textarea,button');opts.onOpen&&opts.onOpen();}
+function closeModal(){S.modal=null;$('#modal').hidden=true;$('#sheet').innerHTML=''}
+const mHead=t=>`<div class="sheet-h"><h2 id="modal-title">${t}</h2><button class="btn icon sm" data-act="closeModal" aria-label="Close">${ic('x')}</button></div>`;
+
+/* ============ views ============ */
+const SUBS={orders:['pending','kitchen','ready','done','cancelled'],payments:['unpaid','paid','history']};
+const VIEWS=['dashboard','orders','payments','inventory','menu','reports'];
+const META={dashboard:['Dashboard','Your stall at a glance'],
+ 'orders-pending':['New orders','Accept or decline what students just ordered'],'orders-kitchen':['In the kitchen','Orders you have accepted and are cooking'],
+ 'orders-ready':['Ready for pickup','Food is packed and waiting for the student'],'orders-done':['Completed orders','Orders already collected'],'orders-cancelled':['Cancelled orders','Orders that were called off'],
+ 'payments-unpaid':['Payments to collect','Confirm each payment once the money reaches you'],'payments-paid':['Paid orders','Payments you have confirmed'],'payments-history':['Transaction history','Every payment and refund in one list'],
+ inventory:['Inventory','Track stock and get low-stock alerts'],menu:['Menu','What students can order from you'],reports:['Sales reports','How your stall is doing']};
+const metaKey=()=>S.sub?S.view+'-'+S.sub:S.view;
+function parseRoute(h){h=(h||'').replace('#','');let[v,sub]=h.split('-');if(!VIEWS.includes(v))v='dashboard';if(SUBS[v]){if(!SUBS[v].includes(sub))sub=SUBS[v][0]}else sub=null;return[v,sub]}
+const subOf=o=>({'Pending':'pending','Confirmed':'kitchen','Preparing':'kitchen','Ready for Pickup':'ready','Completed':'done','Cancelled':'cancelled'})[o.status];
+const oCount=k=>S.orders.filter(o=>subOf(o)===k).length;
+function loginView(){
+ return `<div class="login"><section class="login-art"><div class="logo"><span class="logo-mark">${ic('hour')}</span>StallSync</div>
+ <div><h1>Run your stall like a pro, between lectures.</h1><p>Orders from UTM students, payments you confirm yourself, and stock that updates as you cook. All in one place.</p></div>
+ <div class="mini-stats"><div><b>5 stages</b><span>from pending to pickup</span></div><div><b>0 mix-ups</b><span>paid only when you confirm</span></div><div><b>1 tap</b><span>to WhatsApp the student</span></div></div></section>
+ <section class="login-form"><form class="login-card" id="loginForm" novalidate><div><h2>Vendor sign in</h2><p class="muted" style="margin:6px 0 0">This is a prototype. Pick a demo stall or type the demo details.</p></div>
+ <div class="demo-accts">${Object.values(VENDORS).map(v=>`<button type="button" class="acct" data-act="fillDemo" data-k="${v.key}"><span class="avatar">${v.short}</span><span><b>${v.name}</b><small>${v.tag} · ${v.loc}</small></span></button>`).join('')}</div>
+ <div class="field"><label for="em">Email</label><input class="inp" id="em" type="email" autocomplete="username" value="demo@warungkakros.my"></div>
+ <div class="field"><label for="pw">Password</label><input class="inp" id="pw" type="password" autocomplete="current-password" value="${LOCK}"></div>
+ <div class="err" id="lerr" role="alert"></div>
+ <button class="btn primary" type="submit" style="padding:11px">Sign in to dashboard ${ic('arrow')}</button>
+ <p class="muted" style="margin:0;font-size:12px">Demo password for both stalls: <b>${LOCK}</b></p></form></section></div>`;
+}
+
+function shell(){
+ const v=V();const c={pending:oCount('pending'),kitchen:oCount('kitchen'),ready:oCount('ready'),unpaid:unpaidN().length,low:lowItems().length};
+ const on=(view,sub)=>S.view===view&&(!sub||S.sub===sub)?'aria-current="page"':'';
+ const B=n=>n?`<span class="badge" aria-label="${n} need attention">${n}</span>`:'';
+ const link=(view,sub,label,icon,n)=>`<a href="#${view}${sub?'-'+sub:''}" data-act="go" data-k="${view}${sub?':'+sub:''}" ${on(view,sub)}>${ic(icon)}<span>${label}</span>${B(n)}</a>`;
+ return `<div class="app ${S.navOpen?'nav-open':''}" id="app"><aside class="side" id="side"><div class="logo"><span class="logo-mark">${ic('hour')}</span>StallSync</div>
+ <nav class="nav" aria-label="Main"><div class="nav-g">Overview</div>${link('dashboard',null,'Dashboard','dash',0)}
+ <div class="nav-g">Orders</div>${link('orders','pending','New orders','new',c.pending)}${link('orders','kitchen','In the kitchen','prep',0)}${link('orders','ready','Ready for pickup','bag',c.ready)}${link('orders','done','Completed','check',0)}${link('orders','cancelled','Cancelled','x',0)}
+ <div class="nav-g">Money</div>${link('payments','unpaid','To collect','pay',c.unpaid)}${link('payments','paid','Paid','coin',0)}${link('payments','history','History &amp; refunds','refresh',0)}
+ <div class="nav-g">Stock &amp; menu</div>${link('inventory',null,'Inventory','inv',c.low)}${link('menu',null,'Menu','menu',0)}
+ <div class="nav-g">Insights</div>${link('reports',null,'Sales reports','rep',0)}</nav>
+ <div class="side-foot"><div class="vcard"><span class="avatar">${v.short}</span><span style="min-width:0"><b>${esc(v.name)}</b><small>${esc(v.loc)}</small></span></div>
+ <button class="btn sm" data-act="logout">${ic('out')}Sign out</button></div></aside><div class="scrim" data-act="navClose"></div>
+ <div class="main"><header class="topbar"><button class="btn icon hamb" data-act="navToggle" aria-label="Open menu">${ic('ham')}</button>
+ <div class="grow"><h1>${META[metaKey()][0]}</h1><div class="date">${META[metaKey()][1]}</div></div>
+ <label class="open-toggle"><span class="switch"><input type="checkbox" id="acc" data-chg="accepting" ${S.accepting?'checked':''}><i></i></span><span class="t">${S.accepting?'Accepting orders':'Stall closed'}</span></label>
+ <button class="btn icon" data-act="theme" aria-label="Toggle light or dark theme">${ic('moon')}</button></header>
+ <main class="content" id="view"></main></div>
+ <nav class="bnav" aria-label="Quick navigation"><a href="#dashboard" data-act="go" data-k="dashboard" ${on('dashboard')}>${ic('dash')}Home${''}</a><a href="#orders-pending" data-act="go" data-k="orders:pending" ${on('orders')}>${ic('orders')}Orders${B(c.pending)}</a><a href="#payments-unpaid" data-act="go" data-k="payments:unpaid" ${on('payments')}>${ic('pay')}Money${B(c.unpaid)}</a><a href="#inventory" data-act="go" data-k="inventory" ${on('inventory')}>${ic('inv')}Stock${B(c.low)}</a><button data-act="navToggle">${ic('ham')}More</button></nav></div>`;
+}
+function tabs(v){
+ const items=v==='orders'?[['pending','New',oCount('pending')],['kitchen','In the kitchen',oCount('kitchen')],['ready','Ready',oCount('ready')],['done','Completed',oCount('done')],['cancelled','Cancelled',oCount('cancelled')]]
+  :[['unpaid','To collect',unpaidN().length],['paid','Paid',S.orders.filter(o=>o.pay==='paid'&&o.status!=='Cancelled').length],['history','History & refunds',S.ledger.length]];
+ return `<nav class="tabs" aria-label="${v==='orders'?'Order stages':'Payment views'}">${items.map(([k,l,n])=>`<a href="#${v}-${k}" data-act="go" data-k="${v}:${k}" ${S.sub===k?'aria-current="page"':''}>${l}<small>${n}</small></a>`).join('')}</nav>`;
+}
+
+function dashView(){
+ const v=V(),h=new Date().getHours(),g=h<11?'Selamat pagi':h<15?'Selamat tengah hari':h<19?'Selamat petang':'Selamat malam';
+ const un=unpaidN(),low=lowItems();
+ const stat=(c,i,k,val,s,go)=>`<button class="card stat" style="--c:${c}" data-act="go" data-k="${go}"><span class="ico">${ic(i)}</span><span><span class="k">${k}</span><div class="v num">${val}</div><div class="s">${s}</div></span></button>`;
+ const act=S.orders.filter(o=>!['Completed','Cancelled'].includes(o.status)).length;
+ const recent=[...live()].sort((a,b)=>b.t-a.t).slice(0,6);
+ const pc=['Pending','Confirmed','Preparing','Ready for Pickup','Completed'].map(s=>[s,S.orders.filter(o=>o.status===s).length]);
+ const pcol={'Pending':'var(--warn)','Confirmed':'var(--info)','Preparing':'var(--accent)','Ready for Pickup':'var(--brand)','Completed':'var(--good)'};
+ const pd=periodData(S.f.chart==='7'?'weekly':'monthly');
+ return `<section class="card hero"><div><h2>${g}, ${esc(v.owner.split(' ')[0])}.</h2><p>${act} order${act===1?'':'s'} in progress, ${un.length} waiting for payment confirmation${low.length?`, ${low.length} item${low.length>1?'s':''} running low`:''}.</p></div>
+ <button class="btn" data-act="go" data-k="orders:pending">View new orders ${ic('arrow')}</button></section>
+ <div class="grid g-stats">
+ ${stat('var(--brand)','cart','Total orders today',live().length,S.orders.filter(o=>o.status==='Cancelled').length+' cancelled · '+S.orders.filter(o=>o.status==='Completed').length+' completed','orders:done')}
+ ${stat('var(--accent)','coin','Total sales today',rm(salesToday()),rm(collected())+' collected','payments:paid')}
+ ${stat('var(--warn)','clock','Pending orders',pendingN(),'Waiting for you to confirm','orders:pending')}
+ ${stat('var(--crit)','card','Unpaid orders',un.length,rm(outstanding())+' outstanding','payments:unpaid')}
+ ${stat('var(--info)','inv','Low-stock ingredients',low.length,low.length?low.slice(0,2).map(i=>esc(i.name.split(' (')[0])).join(', ')+(low.length>2?' +'+(low.length-2):''):'All stocked up','inventory')}
+ ${stat('var(--good)','check','Ready for pickup',S.orders.filter(o=>o.status==='Ready for Pickup').length,'Students on their way','orders:ready')}
+ </div>
+ <div class="grid g-2"><section class="card"><div class="card-h"><div><h2>Sales performance</h2><div class="sub">${rm(pd.rev)} in the last ${pd.unit}</div></div>
+ <div class="seg" role="group" aria-label="Chart range"><button data-act="chartRange" data-v="7" aria-pressed="${S.f.chart==='7'}">7 days</button><button data-act="chartRange" data-v="30" aria-pressed="${S.f.chart==='30'}">30 days</button></div></div>${barChart(pd.bars)}</section>
+ <section class="card"><div class="card-h"><h2>Needs attention</h2></div><div class="rows">
+ ${un.slice(0,3).map(o=>`<div class="row"><span class="avatar sm">${initials(o.name)}</span><span class="grow"><b style="display:block">${esc(o.name)}</b><span class="muted">${o.id} · ${rm(total(o))}${o.claimed?' · proof sent':''}</span></span><button class="btn sm" data-act="payModal" data-id="${o.id}">Confirm</button></div>`).join('')}
+ ${low.slice(0,4).map(i=>`<div class="row"><span class="avatar sm" style="background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)">${ic('alert')}</span><span class="grow"><b style="display:block">${esc(i.name)}</b><span class="muted">${q(i.qty)} ${i.unit} left · reorder at ${q(i.reorder)}</span></span><span class="pill ${invState(i)==='out'?'crit':'warn'}">${invState(i)==='out'?'Sold out':'Low'}</span></div>`).join('')}
+ ${!un.length&&!low.length?'<div class="empty">Nothing needs attention right now.</div>':''}</div></section></div>
+ <section class="card"><div class="card-h"><h2>Order pipeline</h2><span class="sub">Tap a stage to filter orders</span></div><div class="pipe">${pc.map(([s,n])=>`<button data-act="go" data-k="orders:${({Pending:'pending',Confirmed:'kitchen',Preparing:'kitchen','Ready for Pickup':'ready',Completed:'done'})[s]}" style="--c:${pcol[s]}"><b class="num">${n}</b><span><i class="dot"></i>${s}</span></button>`).join('')}</div></section>
+ <section class="card"><div class="card-h"><h2>Recent transactions</h2><button class="btn sm" data-act="go" data-k="payments:history">All payments</button></div><div class="tbl-wrap"><table><thead><tr><th>Student</th><th>Order</th><th>Method</th><th>Time</th><th>Status</th><th class="r">Amount</th></tr></thead><tbody>
+ ${recent.map(o=>`<tr><td><div class="who"><span class="avatar sm">${initials(o.name)}</span><b>${esc(o.name)}</b></div></td><td class="num">${o.id}</td><td>${MSHORT[o.method]}</td><td class="num">${hm(o.t)}</td><td>${payPill(o)}</td><td class="r num"><b>${rm(total(o))}</b></td></tr>`).join('')}</tbody></table></div></section>`;
+}
+
+function filteredOrders(){
+ let list=S.orders.filter(o=>subOf(o)===S.sub).sort((a,b)=>b.t-a.t);
+ if(S.f.q){const t=S.f.q.toLowerCase();list=list.filter(o=>(o.name+o.id+o.phone+o.lines.map(l=>l.name).join(' ')).toLowerCase().includes(t))}
+ return list;
+}
+function orderCard(o){
+ const t=total(o),nx=NEXT[o.status],unp=o.pay==='unpaid'&&o.status!=='Cancelled';
+ const primary=nx?`<button class="btn primary" data-act="advance" data-id="${o.id}">${nx[1]}${ic('arrow')}</button>`:o.status==='Cancelled'?`<button class="btn" data-act="reinstate" data-id="${o.id}">Reinstate order</button>`:'';
+ const pay=unp?`<button class="btn accent" data-act="payModal" data-id="${o.id}">${ic('check')}Confirm payment</button>`:'';
+ return `<article class="oc ${o.status==='Cancelled'?'is-off':''}"><header class="oc-h"><div><span class="id">#${o.id}</span><span class="muted num"> · ${hm(o.t)}</span></div>${payPill(o)}</header>
+ ${unp?`<div class="oc-warn">${ic('alert')}<span>Not paid yet.${o.claimed?' Student says they paid. Check your app, then confirm.':''}</span></div>`:''}
+ <div class="who"><span class="avatar lg">${initials(o.name)}</span><div style="min-width:0"><b>${esc(o.name)}</b><span class="phone">${phoneFmt(o.phone)}</span></div></div>
+ <ul class="oc-items">${o.lines.map(l=>`<li><b class="num">${l.qty}×</b>${esc(l.name)}</li>`).join('')}</ul>
+ <dl class="oc-facts"><div><dt>Total</dt><dd class="num">${rm(t)}</dd></div><div><dt>Pickup</dt><dd class="num">${hm(o.pk)}</dd></div><div><dt>Pays by</dt><dd>${MSHORT[o.method]}</dd></div></dl>
+ <div class="oc-act">${primary||pay?`<div class="row2 main">${primary}${pay}</div>`:''}<div class="row2"><button class="btn sm wa" data-act="waModal" data-id="${o.id}">${ic('wa')}WhatsApp</button><button class="btn sm ghost" data-act="detail" data-id="${o.id}">${ic('eye')}Details</button>${o.status==='Pending'?`<button class="btn sm ghost danger" data-act="cancelOrder" data-id="${o.id}">Decline</button>`:''}</div></div></article>`;
+}
+function ordersView(){
+ const intro={pending:'Confirm an order to start cooking. Ingredients are taken from your inventory when you confirm.',kitchen:'Move each order forward as you cook. You can still cancel from Details.',ready:'Message the student, then complete the order when they collect it.',done:'Orders that have been collected.',cancelled:'Paid cancellations are listed under Money, History & refunds.'}[S.sub];
+ return `${tabs('orders')}<div class="toolbar"><p class="muted intro">${intro}</p><div class="tb-r"><div class="search">${ic('search')}<label class="sr" for="oq">Search orders</label><input class="inp" id="oq" data-inp="oq" placeholder="Search name, phone or item" value="${esc(S.f.q)}"></div>${S.sub==='pending'?`<button class="btn" data-act="simulate">${ic('plus')}Simulate new order</button>`:''}</div></div>
+ <div id="olist">${ordersList()}</div>`;
+}
+function ordersList(){
+ const l=filteredOrders();
+ if(!l.length)return `<div class="card empty">${S.f.q?'No orders match your search.':'Nothing here right now.'}</div>`;
+ if(S.sub==='kitchen'){const g=(st,h,d)=>{const x=l.filter(o=>o.status===st);return x.length?`<div class="grp"><h3>${h}<small>${x.length}</small></h3><p class="muted">${d}</p><div class="cards">${x.map(orderCard).join('')}</div></div>`:''};
+  return g('Confirmed','Confirmed, not started','Stock is set aside. Start cooking when you are ready.')+g('Preparing','Being prepared','Mark ready once the food is packed.')}
+ return `<div class="cards">${l.map(orderCard).join('')}</div>`;
+}
+
+function payRow(o){
+ const unp=o.pay==='unpaid'&&o.status!=='Cancelled';
+ return `<tr class="${unp?'hl':''}"><td><div class="who"><span class="avatar sm">${initials(o.name)}</span><span><b>${esc(o.name)}</b><span class="muted num">${hm(o.t)}${o.ref?' · '+o.ref:''}</span></span></div></td><td class="num">${o.id}</td><td>${MSHORT[o.method]}${o.claimed&&unp?'<br><span class="pill info" style="margin-top:4px">Proof sent</span>':''}</td><td>${payPill(o)}</td><td class="r num"><b>${rm(total(o))}</b></td>
+ <td class="r">${unp?`<button class="btn sm accent" data-act="payModal" data-id="${o.id}">Confirm</button>`:`<button class="btn sm" data-act="detail" data-id="${o.id}">View</button>`}</td></tr>`;
+}
+const payTable=rows=>`<div class="tbl-wrap"><table><thead><tr><th>Student</th><th>Order</th><th>Method</th><th>Status</th><th class="r">Amount</th><th></th></tr></thead><tbody>${rows.map(payRow).join('')}</tbody></table></div>`;
+function paymentsView(){
+ const byT=(a,b)=>b.t-a.t,unpL=unpaidN().sort(byT),paidL=S.orders.filter(o=>o.pay==='paid'&&o.status!=='Cancelled').sort(byT);
+ const byM=METHODS.map(m=>[m,paidL.filter(o=>o.method===m).reduce((a,o)=>a+total(o),0)]);const mx=Math.max(...byM.map(x=>x[1]),1);
+ const stats=`<div class="grid g-4">
+ <div class="card stat" style="--c:var(--good)"><span class="ico">${ic('coin')}</span><span><span class="k">Total collected</span><div class="v num">${rm(collected())}</div><div class="s">${paidL.length} confirmed payments</div></span></div>
+ <div class="card stat" style="--c:var(--crit)"><span class="ico">${ic('alert')}</span><span><span class="k">Still to collect</span><div class="v num">${rm(outstanding())}</div><div class="s">${unpL.length} unpaid orders</div></span></div>
+ <div class="card stat" style="--c:var(--accent)"><span class="ico">${ic('refresh')}</span><span><span class="k">Refunds due</span><div class="v num">${rm(refundDue().reduce((a,o)=>a+total(o),0))}</div><div class="s">${refundDue().length} cancelled but paid</div></span></div>
+ <div class="card stat" style="--c:var(--brand)"><span class="ico">${ic('card')}</span><span><span class="k">Average order</span><div class="v num">${rm(live().length?salesToday()/live().length:0)}</div><div class="s">${live().length} orders today</div></span></div></div>`;
+ let body='';
+ if(S.sub==='unpaid')body=`<section class="card"><div class="card-h"><div><h2>Waiting for your confirmation</h2><div class="sub">An order only becomes Paid after you confirm it. Check your DuitNow, TNG or bank app first.</div></div></div>${unpL.length?payTable(unpL):'<div class="empty">All paid up. Nothing to collect.</div>'}</section>`;
+ else if(S.sub==='paid')body=`<div class="grid g-2b"><section class="card"><div class="card-h"><h2>Confirmed payments</h2><span class="sub">${paidL.length} orders</span></div>${paidL.length?payTable(paidL):'<div class="empty">No confirmed payments yet.</div>'}</section>
+ <section class="card"><div class="card-h"><h2>Collected by method</h2></div>${byM.map(([m,v])=>`<div class="hbar"><span>${MSHORT[m]}</span><span class="t"><i style="width:${v/mx*100}%"></i></span><b class="num">${rm(v)}</b></div>`).join('')}</section></div>`;
+ else body=`<div class="grid g-2b"><section class="card"><div class="card-h"><h2>All payments and refunds</h2><span class="sub">${S.ledger.length} entries</span></div><div class="tbl-wrap"><table><thead><tr><th>Time</th><th>Student</th><th>Order</th><th>Method</th><th>Reference</th><th class="r">Amount</th></tr></thead><tbody>
+ ${S.ledger.map(e=>`<tr><td class="num">${hm(e.t)}</td><td>${esc(e.name)}</td><td class="num">${e.order}</td><td>${MSHORT[e.method]}${e.kind==='refund'?' <span class="pill crit">Refund</span>':''}</td><td class="num muted">${esc(e.ref)}</td><td class="r num"><b style="color:${e.kind==='refund'?'var(--crit)':'var(--good)'}">${e.kind==='refund'?'-':'+'}${rm(e.amount)}</b></td></tr>`).join('')}</tbody></table></div></section>
+ <section class="card"><div class="card-h"><h2>Refunds due</h2></div>${refundDue().length?refundDue().map(o=>`<div class="row"><span class="grow"><b style="display:block">${esc(o.name)}</b><span class="muted num">${o.id} · ${rm(total(o))}</span></span><button class="btn sm" data-act="refund" data-id="${o.id}">Mark refunded</button></div>`).join(''):'<div class="empty">No refunds waiting.</div>'}</section></div>`;
+ return stats+tabs('payments')+body;
+}
+
+function invView(){
+ const f=S.f.inv;let list=S.inv;if(f==='low')list=S.inv.filter(i=>invState(i)==='low');else if(f==='out')list=S.inv.filter(i=>invState(i)==='out');else if(f==='ingredient'||f==='ready')list=S.inv.filter(i=>i.kind===f);
+ const low=S.inv.filter(i=>invState(i)==='low'),out=S.inv.filter(i=>invState(i)==='out');
+ const C={all:S.inv.length,low:low.length,out:out.length,ingredient:S.inv.filter(i=>i.kind==='ingredient').length,ready:S.inv.filter(i=>i.kind==='ready').length};
+ return `${(low.length||out.length)?`<div class="alert">${ic('alert')}<div><b>${out.length?out.length+' sold out':''}${out.length&&low.length?' and ':''}${low.length?low.length+' running low':''}.</b> <span class="muted">${[...out,...low].map(i=>esc(i.name.split(' (')[0])).join(', ')}. Restock soon so the menu stays available.</span></div></div>`:''}
+ <div class="toolbar"><div class="chips">${[['all','All'],['low','Low stock'],['out','Sold out'],['ingredient','Ingredients'],['ready','Ready-made']].map(([k,l])=>`<button class="chip" data-act="invFilter" data-v="${k}" aria-pressed="${f===k}">${l}<small>${C[k]}</small></button>`).join('')}</div>
+ <button class="btn primary" data-act="addStock">${ic('plus')}Add food item or ingredient</button></div>
+ <section class="card"><div class="tbl-wrap"><table style="min-width:780px"><thead><tr><th>Item</th><th>Type</th><th>Stock level</th><th>Update stock</th><th>Status</th><th>Available</th></tr></thead><tbody>
+ ${list.map(i=>{const st=invState(i),pct=Math.min(100,i.qty/Math.max(i.reorder*2,.01)*100);const used=S.menu.filter(m=>m.recipe[i.id]).map(m=>m.name);
+ return `<tr><td><b>${esc(i.name)}</b><div class="muted" style="font-size:12px">${used.length?'Used in '+esc(used.slice(0,2).join(', '))+(used.length>2?' +'+(used.length-2):''):'Not linked to a menu item'}</div></td><td>${i.kind==='ready'?'Ready-made':'Ingredient'}</td>
+ <td style="min-width:130px"><b class="num">${q(i.qty)} ${i.unit}</b><div class="lvl ${st}" style="margin-top:6px"><i style="width:${pct}%"></i></div><div class="muted" style="font-size:12px">Alert at ${q(i.reorder)} ${i.unit}</div></td>
+ <td><div class="stepper"><button class="btn icon sm" data-act="stock" data-id="${i.id}" data-d="-1" aria-label="Reduce ${esc(i.name)}">${ic('minus')}</button><input class="inp num" type="number" min="0" step="any" id="q-${i.id}" data-chg="stockset" data-id="${i.id}" value="${q(i.qty)}" aria-label="Quantity of ${esc(i.name)}"><button class="btn icon sm" data-act="stock" data-id="${i.id}" data-d="1" aria-label="Add ${esc(i.name)}">${ic('plus')}</button></div></td>
+ <td>${!i.available?'<span class="pill neutral">Unavailable</span>':st==='out'?'<span class="pill crit">Sold out</span>':st==='low'?'<span class="pill warn">Low stock</span>':'<span class="pill good">In stock</span>'}</td>
+ <td><span class="switch"><input type="checkbox" data-chg="invAvail" data-id="${i.id}" ${i.available?'checked':''} aria-label="${esc(i.name)} available"><i></i></span></td></tr>`}).join('')||'<tr><td colspan="6" class="empty">Nothing here.</td></tr>'}</tbody></table></div></section>`;
+}
+
+function menuView(){
+ return `<div class="toolbar"><div class="muted">${S.menu.length} items · ${S.menu.filter(m=>menuState(m).ok).length} available to students</div><button class="btn primary" data-act="editMenu" data-id="">${ic('plus')}Add menu item</button></div>
+ <div class="mgrid">${S.menu.map(m=>{const s=menuState(m);const used=Object.entries(m.recipe).map(([id,qn])=>{const i=invById(id);return i?`${q(qn)} ${i.unit} ${i.name.split(' (')[0]}`:''}).filter(Boolean);
+ return `<article class="mi ${s.ok?'':'off'}"><div style="position:relative">${tile(m)}<span class="tag pill ${s.ok?'good':s.manual?'neutral':'crit'}" style="background:var(--surface)">${s.ok?'Available':s.manual?'Hidden':'Sold out'}</span></div>
+ <div class="body"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b>${esc(m.name)}</b><span class="price num">${rm(m.price)}</span></div><p>${esc(m.desc)}</p>
+ <p style="font-size:12px">${used.length?'Uses: '+esc(used.slice(0,3).join(', '))+(used.length>3?' +'+(used.length-3)+' more':''):'No linked ingredients'}</p>
+ <p style="font-size:12px;color:${s.ok?'var(--muted)':'var(--crit)'}">${s.ok?(s.left!=null?'About '+s.left+' serving'+(s.left===1?'':'s')+' left in stock':'Stock not tracked'):esc(s.why)}</p>
+ <div class="foot"><label class="switch"><input type="checkbox" data-chg="menuAvail" data-id="${m.id}" ${m.available?'checked':''} aria-label="${esc(m.name)} available"><i></i></label><span class="muted" style="font-size:12px;white-space:nowrap">Visible</span><span style="flex:1"></span>
+ <button class="btn icon sm" data-act="editMenu" data-id="${m.id}" aria-label="Edit ${esc(m.name)}">${ic('edit')}</button><button class="btn icon sm danger" data-act="delMenu" data-id="${m.id}" aria-label="Delete ${esc(m.name)}">${ic('trash')}</button></div></div></article>`}).join('')}</div>`;
+}
+
+function repView(){
+ const p=S.f.rep,d=periodData(p),pop=popular(d.days).slice(0,6),mx=Math.max(...pop.map(x=>x.u),1);
+ const tot=d.done+d.canc||1;const orders=d.done+live().length-S.orders.filter(o=>o.status==='Completed').length;
+ return `<div class="toolbar"><div class="seg" role="group" aria-label="Report period">${[['daily','Daily'],['weekly','Weekly'],['monthly','Monthly']].map(([k,l])=>`<button data-act="repPeriod" data-v="${k}" aria-pressed="${p===k}">${l}</button>`).join('')}</div><span class="muted">Showing ${d.unit}</span></div>
+ <div class="grid g-4">
+ <div class="card stat" style="--c:var(--accent)"><span class="ico">${ic('coin')}</span><span><span class="k">Total revenue</span><div class="v num">${rm(d.rev)}</div><div class="s">All non-cancelled orders</div></span></div>
+ <div class="card stat" style="--c:var(--good)"><span class="ico">${ic('check')}</span><span><span class="k">Completed orders</span><div class="v num">${d.done}</div><div class="s">${(d.done/tot*100).toFixed(1)}% of orders</div></span></div>
+ <div class="card stat" style="--c:var(--crit)"><span class="ico">${ic('x')}</span><span><span class="k">Cancelled orders</span><div class="v num">${d.canc}</div><div class="s">${(d.canc/tot*100).toFixed(1)}% of orders</div></span></div>
+ <div class="card stat" style="--c:var(--brand)"><span class="ico">${ic('card')}</span><span><span class="k">Average order</span><div class="v num">${rm(d.rev/Math.max(1,orders))}</div><div class="s">per order</div></span></div></div>
+ <div class="grid g-2"><section class="card"><div class="card-h"><h2>${p==='daily'?'Sales by hour':'Revenue by day'}</h2><span class="sub">Hover or tap a bar</span></div>${barChart(d.bars)}</section>
+ <div style="display:flex;flex-direction:column;gap:16px;min-width:0"><section class="card"><div class="card-h"><h2>Most popular items</h2></div>${pop.map(x=>`<div class="hbar"><span>${esc(x.m.name)}</span><span class="t"><i style="width:${x.u/mx*100}%"></i></span><b class="num">${x.u}</b></div>`).join('')}</section>
+ <section class="card"><div class="card-h"><h2>Completed vs cancelled</h2></div><div class="split" role="img" aria-label="${d.done} completed, ${d.canc} cancelled"><i style="flex:${d.done};background:var(--good)"></i><i style="flex:${Math.max(d.canc,0.4)};background:var(--crit)"></i></div>
+ <div class="legend"><span><i style="background:var(--good)"></i>Completed ${d.done}</span><span><i style="background:var(--crit)"></i>Cancelled ${d.canc}</span></div></section></div></div>`;
+}
+
+/* ============ render ============ */
+function render(){
+ if(!S.user){$('#root').innerHTML=loginView();return}
+ const scrollY=window.scrollY;
+ if(!$('#app')){$('#root').innerHTML=shell()}
+ else{ // refresh shell parts that depend on state
+  const t=document.createElement('div');t.innerHTML=shell();
+  $('#side').innerHTML=t.querySelector('#side').innerHTML;
+  $('.topbar').innerHTML=t.querySelector('.topbar').innerHTML;
+  $('.bnav').innerHTML=t.querySelector('.bnav').innerHTML;
+  $('#app').className=t.querySelector('#app').className;
+ }
+ $('#view').innerHTML=({dashboard:dashView,orders:ordersView,payments:paymentsView,inventory:invView,menu:menuView,reports:repView})[S.view]();
+ if(S.modal&&!S.modal.opts.static)$('#sheet').innerHTML=S.modal.fn();
+ window.scrollTo(0,scrollY);
+ document.title='StallSync Vendor';
+}
+function go(k){let[v,sub]=k.split(':');if(!VIEWS.includes(v))v='dashboard';if(SUBS[v]&&!SUBS[v].includes(sub))sub=SUBS[v][0];if(!SUBS[v])sub=null;
+ S.view=v;S.sub=sub;S.navOpen=false;S.f.q='';
+ history.replaceState(null,'','#'+v+(sub?'-'+sub:''));render();window.scrollTo(0,0)}
+
+/* ============ modals ============ */
+function detailModal(id){
+ openModal(()=>{const o=S.orders.find(x=>x.id===id),t=total(o),unp=o.pay==='unpaid'&&o.status!=='Cancelled',nd=o.deducted;
+ return mHead('Order #'+o.id)+`<div class="sheet-b"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${stPill(o.status)}${payPill(o)}<span class="muted">Placed ${hm(o.t)}</span></div>
+ <div class="who"><span class="avatar">${initials(o.name)}</span><div style="min-width:0"><b>${esc(o.name)}</b><span class="phone">${phoneFmt(o.phone)}</span></div><button class="btn sm wa" style="margin-left:auto" data-act="waModal" data-id="${o.id}">${ic('wa')}WhatsApp</button></div>
+ <div class="tbl-wrap"><table style="min-width:0"><thead><tr><th>Item</th><th class="r">Qty</th><th class="r">Price</th><th class="r">Subtotal</th></tr></thead><tbody>${o.lines.map(l=>`<tr><td>${esc(l.name)}</td><td class="r num">${l.qty}</td><td class="r num">${rm(l.price)}</td><td class="r num">${rm(l.price*l.qty)}</td></tr>`).join('')}<tr><td colspan="3" class="r"><b>Total</b></td><td class="r num"><b>${rm(t)}</b></td></tr></tbody></table></div>
+ <dl class="kv"><dt>Pickup time</dt><dd class="num">${hm(o.pk)} at ${esc(V().loc)}</dd><dt>Payment method</dt><dd>${esc(o.method)}</dd><dt>Payment reference</dt><dd class="num">${o.ref?esc(o.ref):'Not confirmed yet'}</dd>${o.paidAt?`<dt>Confirmed at</dt><dd class="num">${hm(o.paidAt)}</dd>`:''}</dl>
+ <div><span class="lbl">Update status</span><div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap"><select class="inp" style="width:auto" id="dst" data-chg="status" data-id="${o.id}">${STATUSES.map(s=>`<option ${s===o.status?'selected':''}>${s}</option>`).join('')}</select>${unp?`<button class="btn accent" data-act="payModal" data-id="${o.id}">${ic('check')}Confirm payment</button>`:''}</div></div>
+ <div class="note">${nd?'Stock deducted: '+Object.entries(nd).map(([k,v])=>{const i=invById(k);return i?q(v)+' '+i.unit+' '+i.name.split(' (')[0]:''}).filter(Boolean).join(', '):'Stock has not been deducted. It is deducted when you confirm the order.'}</div>
+ <div><span class="lbl">Activity</span><ul class="log" style="margin-top:8px">${[...o.log].reverse().map(l=>`<li><time>${hm(l.t)}</time><b>${esc(l.text)}</b></li>`).join('')}</ul></div></div>`},{wide:true});
+}
+function payModal(id){
+ openModal(()=>{const o=S.orders.find(x=>x.id===id);return mHead('Confirm payment')+`<div class="sheet-b"><div class="note">Only confirm after the money is in your DuitNow, TNG or bank app, or you have the cash in hand. Students cannot mark orders as paid.</div>
+ <dl class="kv"><dt>Student</dt><dd>${esc(o.name)}</dd><dt>Order</dt><dd class="num">#${o.id}</dd><dt>Amount due</dt><dd class="num" style="font-size:20px;font-family:var(--font-display)">${rm(total(o))}</dd>${o.claimed?'<dt>Student note</dt><dd>Sent proof of payment</dd>':''}</dl>
+ <div class="form2"><div class="field"><label for="pm">Received via</label><select class="inp" id="pm">${METHODS.map(m=>`<option ${m===o.method?'selected':''}>${m}</option>`).join('')}</select></div>
+ <div class="field"><label for="pr">Reference no. (optional)</label><input class="inp" id="pr" placeholder="e.g. from your bank app"></div></div></div>
+ <div class="sheet-f"><button class="btn" data-act="closeModal">Not yet</button><button class="btn primary" data-act="doPay" data-id="${o.id}">${ic('check')}Payment received</button></div>`},{static:true});
+}
+function waTemplates(o){
+ const first=o.name.split(' ')[0],items=o.lines.map(l=>l.qty+'x '+l.name).join(', '),v=V();
+ return{confirm:`Salam ${first}, this is ${v.name}. Your order #${o.id} (${items}) totalling ${rm(total(o))} is confirmed. Pickup at ${hm(o.pk)}, ${v.loc}. Terima kasih!`,
+ ready:`Hi ${first}, your order #${o.id} is ready for pickup at ${v.name}, ${v.loc}. Please show this message at the counter. Terima kasih!`,
+ remind:`Hi ${first}, just a reminder that order #${o.id} (${rm(total(o))}) is not yet paid. Please pay via ${o.method==='Cash on pickup'?'cash at pickup':o.method} and send your receipt here. Terima kasih!`,
+ paid:`Hi ${first}, we have received your payment of ${rm(total(o))} for order #${o.id}. Thank you!`};
+}
+function waModal(id,key){
+ const o=S.orders.find(x=>x.id===id);const T=waTemplates(o);
+ key=key||(o.status==='Ready for Pickup'?'ready':o.pay==='paid'&&o.status!=='Pending'?'paid':o.status==='Pending'?'confirm':o.pay==='unpaid'?'remind':'confirm');
+ openModal(()=>mHead('Message '+esc(o.name.split(' ')[0])+' on WhatsApp')+`<div class="sheet-b"><div class="who"><span class="avatar">${initials(o.name)}</span><div><b>${esc(o.name)}</b><span class="phone">+60 ${phoneFmt(o.phone).replace(/^0/,'')} · #${o.id}</span></div></div>
+ <div class="chips" id="wat">${[['confirm','Order confirmed'],['ready','Ready for pickup'],['remind','Payment reminder'],['paid','Payment received']].map(([k,l])=>`<button class="chip" data-act="waTpl" data-id="${o.id}" data-k="${k}" aria-pressed="${k===key}">${l}</button>`).join('')}</div>
+ <div class="field"><label for="wam">Message (edit before sending)</label><textarea class="inp" id="wam" data-inp="wam" data-id="${o.id}" rows="5">${esc(T[key])}</textarea></div>
+ <p class="muted" style="margin:0;font-size:12px">This opens WhatsApp with the message ready. You press send there. If it does not open, copy the message and number.</p></div>
+ <div class="sheet-f"><button class="btn" data-act="copyWa">${ic('copy')}Copy message</button><a class="btn wa" id="wal" target="_blank" rel="noopener" data-act="waOpen" data-id="${o.id}" href="https://wa.me/${waNum(o.phone)}?text=${encodeURIComponent(T[key])}">${ic('wa')}Open WhatsApp</a></div>`,{static:true});
+}
+function stockModal(){
+ openModal(()=>mHead('Add food item or ingredient')+`<div class="sheet-b"><div class="field"><label for="sn">Name</label><input class="inp" id="sn" placeholder="e.g. Bawang merah (shallots)" autofocus></div>
+ <div class="form2"><div class="field"><label for="sk">Type</label><select class="inp" id="sk" data-chg="skind"><option value="ingredient">Ingredient</option><option value="ready">Ready-made food or drink</option></select></div>
+ <div class="field"><label for="su">Unit</label><input class="inp" id="su" value="kg" list="units"><datalist id="units"><option>kg<option>g<option>L<option>pcs<option>btl<option>sachet<option>pack</datalist></div>
+ <div class="field"><label for="sq">Current stock</label><input class="inp" id="sq" type="number" min="0" step="any" value="10"></div>
+ <div class="field"><label for="sr">Low-stock alert at</label><input class="inp" id="sr" type="number" min="0" step="any" value="3"></div></div>
+ <div id="smenu" hidden><label style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="smc"> Also add it to my menu (1 unit per sale)</label><div class="field" style="margin-top:10px"><label for="smp">Menu price (RM)</label><input class="inp" id="smp" type="number" min="0" step="0.1" value="2.50"></div></div>
+ <div class="err" id="serr" role="alert"></div></div><div class="sheet-f"><button class="btn" data-act="closeModal">Cancel</button><button class="btn primary" data-act="saveStock">Add to inventory</button></div>`,{static:true});
+}
+let pendingImg=null;
+function recipeRowsHTML(r){return Object.entries(r).map(([id,qn])=>recRow(id,qn)).join('')}
+function recRow(id,qn){return `<div class="rrow"><select class="inp rid" aria-label="Ingredient">${S.inv.map(i=>`<option value="${i.id}" ${i.id===id?'selected':''}>${esc(i.name)} (${i.unit})</option>`).join('')}</select><input class="inp rq" type="number" min="0" step="any" value="${qn}" aria-label="Quantity per serving"><button type="button" class="btn icon sm" data-act="rmRec" aria-label="Remove ingredient">${ic('x')}</button></div>`}
+function menuModal(id){
+ const m=id?menuById(id):null;pendingImg=m?m.img:null;
+ openModal(()=>mHead(m?'Edit menu item':'Add menu item')+`<div class="sheet-b"><input type="hidden" id="mid" value="${m?m.id:''}">
+ <div style="display:flex;gap:14px;align-items:center"><div style="width:120px;flex:none;border-radius:12px;overflow:hidden" id="mprev">${tile(m||{name:'New item',img:null})}</div><div><label class="btn sm" for="mimg" style="cursor:pointer">${ic('up')}Upload photo</label><input type="file" id="mimg" accept="image/*" class="sr" data-chg="mimg"><div class="muted" style="font-size:12px;margin-top:6px">JPG or PNG. Shown to students on the menu.</div></div></div>
+ <div class="form2"><div class="field"><label for="mn">Item name</label><input class="inp" id="mn" value="${esc(m?.name||'')}" placeholder="e.g. Nasi Kerabu"></div><div class="field"><label for="mp">Price (RM)</label><input class="inp" id="mp" type="number" min="0" step="0.1" value="${m?m.price:''}"></div></div>
+ <div class="form2"><div class="field"><label for="mc">Category</label><input class="inp" id="mc" value="${esc(m?.cat||'')}" list="cats" placeholder="Rice, Drinks..."><datalist id="cats">${[...new Set(S.menu.map(x=>x.cat))].map(c=>`<option>${esc(c)}`).join('')}</datalist></div><div class="field"><label for="ma">Availability</label><select class="inp" id="ma"><option value="1" ${!m||m.available?'selected':''}>Available</option><option value="0" ${m&&!m.available?'selected':''}>Unavailable</option></select></div></div>
+ <div class="field"><label for="md">Description</label><textarea class="inp" id="md" rows="2">${esc(m?.desc||'')}</textarea></div>
+ <div><span class="lbl">Ingredients per serving (links to inventory)</span><div id="recs" style="margin-top:8px">${recipeRowsHTML(m?m.recipe:{})}</div><button type="button" class="btn sm" data-act="addRec">${ic('plus')}Add ingredient</button><div class="muted" style="font-size:12px;margin-top:6px">When any ingredient runs out, this item shows as sold out automatically.</div></div>
+ <div class="err" id="merr" role="alert"></div></div><div class="sheet-f"><button class="btn" data-act="closeModal">Cancel</button><button class="btn primary" data-act="saveMenu">${m?'Save changes':'Add to menu'}</button></div>`,{static:true,wide:true});
+}
+
+/* ============ actions ============ */
+const A={
+ closeModal:()=>closeModal(),
+ fillDemo:d=>{$('#em').value=VENDORS[d.k].email;$('#pw').value=LOCK},
+ go:(d,el,e)=>{e.preventDefault();go(d.k)},cancelOrder:d=>setStatus(d.id,'Cancelled'),reinstate:d=>setStatus(d.id,'Pending'),
+ navToggle:()=>{S.navOpen=!S.navOpen;$('#app').classList.toggle('nav-open',S.navOpen)},navClose:()=>{S.navOpen=false;$('#app').classList.remove('nav-open')},
+ theme:()=>{const r=document.documentElement,dark=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;r.dataset.theme=dark?'light':'dark'},
+ logout:()=>{S.user=null;closeModal();history.replaceState(null,'',location.pathname);render()},
+ chartRange:d=>{S.f.chart=d.v;render()},ordFilter:d=>{S.f.ord=d.v;render()},payFilter:d=>{S.f.pt=d.v;render()},invFilter:d=>{S.f.inv=d.v;render()},repPeriod:d=>{S.f.rep=d.v;render()},
+ advance:d=>{const o=S.orders.find(x=>x.id===d.id);setStatus(o.id,NEXT[o.status][0])},
+ detail:d=>detailModal(d.id),payModal:d=>payModal(d.id),waModal:d=>waModal(d.id),
+ waTpl:d=>{const o=S.orders.find(x=>x.id===d.id),T=waTemplates(o);$('#wam').value=T[d.k];document.querySelectorAll('#wat .chip').forEach(c=>c.setAttribute('aria-pressed',c.dataset.k===d.k));waLink(d.id)},
+ waOpen:d=>{const o=S.orders.find(x=>x.id===d.id);o.log.push({t:clock(),text:'WhatsApp opened to message student'})},
+ copyWa:async()=>{const t=$('#wam');try{await navigator.clipboard.writeText(t.value);toast('Message copied')}catch{t.select();toast('Press copy on your keyboard to copy the selected message')}},
+ doPay:d=>{const o=S.orders.find(x=>x.id===d.id),m=$('#pm').value;o.method=m;o.pay='paid';o.claimed=false;o.paidAt=clock();o.ref=$('#pr').value.trim()||refn(m);
+  o.log.push({t:clock(),text:'Payment of '+rm(total(o))+' confirmed by vendor ('+MSHORT[m]+')'});S.ledger.unshift({t:o.paidAt,order:o.id,kind:'payment',amount:total(o),method:m,ref:o.ref,name:o.name});
+  closeModal();toast('Payment of '+rm(total(o))+' confirmed for #'+o.id);render()},
+ refund:d=>{const o=S.orders.find(x=>x.id===d.id);o.pay='refunded';o.log.push({t:clock(),text:'Refund marked as sent'});S.ledger.unshift({t:clock(),order:o.id,kind:'refund',amount:total(o),method:o.method,ref:o.ref||'-',name:o.name});toast('Refund of '+rm(total(o))+' recorded');render()},
+ stock:d=>{const i=invById(d.id),step=i.unit==='kg'||i.unit==='L'?.5:1,b=invState(i);i.qty=Math.max(0,+(i.qty+step*+d.d).toFixed(3));stockToast(i,b);render()},
+ addStock:()=>stockModal(),
+ saveStock:()=>{const n=$('#sn').value.trim(),u=$('#su').value.trim(),qn=parseFloat($('#sq').value),r=parseFloat($('#sr').value);
+  if(!n||!u||isNaN(qn)||isNaN(r)||qn<0||r<0){$('#serr').textContent='Add a name, unit, stock and alert level (zero or more).';return}
+  const kind=$('#sk').value,id='i'+Date.now().toString(36);S.inv.push({id,name:n,kind,unit:u,qty:qn,reorder:r,available:true});
+  if(kind==='ready'&&$('#smc').checked){S.menu.push({id:'m'+Date.now().toString(36),name:n,cat:'Ready-made',price:parseFloat($('#smp').value)||0,desc:'',recipe:{[id]:1},pop:.05,available:true,img:null})}
+  closeModal();toast(n+' added to inventory');render()},
+ delMenu:d=>{const m=menuById(d.id);openModal(()=>mHead('Delete menu item')+`<div class="sheet-b"><p style="margin:0">Delete <b>${esc(m.name)}</b> from your menu? Past orders keep their record. This cannot be undone.</p></div><div class="sheet-f"><button class="btn" data-act="closeModal">Keep it</button><button class="btn accent" data-act="doDel" data-id="${m.id}">Delete item</button></div>`,{static:true})},
+ doDel:d=>{S.menu=S.menu.filter(m=>m.id!==d.id);closeModal();toast('Menu item deleted');render()},
+ editMenu:d=>menuModal(d.id||null),
+ addRec:()=>{$('#recs').insertAdjacentHTML('beforeend',recRow(S.inv[0]?.id,1))},rmRec:(d,el)=>el.closest('.rrow').remove(),
+ saveMenu:()=>{const n=$('#mn').value.trim(),p=parseFloat($('#mp').value);if(!n||isNaN(p)||p<0){$('#merr').textContent='Add an item name and a price.';return}
+  const recipe={};document.querySelectorAll('#recs .rrow').forEach(r=>{const id=r.querySelector('.rid').value,qn=parseFloat(r.querySelector('.rq').value);if(id&&qn>0)recipe[id]=(recipe[id]||0)+qn});
+  const id=$('#mid').value,data={name:n,price:p,cat:$('#mc').value.trim()||'Other',desc:$('#md').value.trim(),available:$('#ma').value==='1',recipe,img:pendingImg};
+  if(id)Object.assign(menuById(id),data);else S.menu.push({id:'m'+Date.now().toString(36),pop:.05,...data});
+  closeModal();toast(n+(id?' updated':' added to menu'));render()},
+ simulate:()=>{
+  if(!S.accepting){toast('Your stall is closed. Switch on "Accepting orders" to receive new orders.','warn');return}
+  const names=['Nur Alia Sofia','Muhammad Zikri','Tan Wei Xuan','Shalini Devi','Amirul Hakim','Siti Maisarah','Brandon Lau','Aisyah Humaira'];
+  const sell=S.menu.filter(m=>menuState(m).ok);if(!sell.length){toast('No menu items are available to order','warn');return}
+  const pick=a=>a[Math.floor(Math.random()*a.length)];const n=1+Math.floor(Math.random()*3),lines=[];
+  for(let k=0;k<n;k++){const m=pick(sell);if(!lines.find(l=>l.mid===m.id))lines.push({mid:m.id,name:m.name,price:m.price,qty:1+Math.floor(Math.random()*2)})}
+  const mt=pick(METHODS),t=clock(),ph='01'+pick(['2','3','6','7'])+'555'+String(Math.floor(Math.random()*9000)+1000);
+  const o={id:'SS-'+(++S.seq),name:pick(names),phone:ph,lines,t,pk:Math.ceil((t+25)/5)*5,status:'Pending',pay:'unpaid',method:mt,claimed:mt!=='Cash on pickup'&&Math.random()>.4,ref:null,paidAt:null,deducted:null,note:'',log:[{t,text:'Order placed by student'}]};
+  S.orders.push(o);toast('New order #'+o.id+' from '+o.name.split(' ')[0]+' · '+rm(total(o)));render()},
+};
+function stockToast(i,b){const a=invState(i);if(a!==b){if(a==='out')toast(i.name+' is sold out','warn');else if(a==='low')toast('Low stock: '+i.name,'warn');else toast(i.name+' is back in stock')}}
+function waLink(id){const o=S.orders.find(x=>x.id===id);$('#wal').href=`https://wa.me/${waNum(o.phone)}?text=${encodeURIComponent($('#wam').value)}`}
+const C={
+ status:(el)=>{setStatus(el.dataset.id,el.value)},
+ accepting:el=>{S.accepting=el.checked;toast(S.accepting?'Your stall is open for orders':'Stall closed. Students cannot order.');render()},
+ stockset:el=>{const i=invById(el.dataset.id),v=parseFloat(el.value);if(isNaN(v)||v<0){render();return}const b=invState(i);i.qty=v;stockToast(i,b);render()},
+ invAvail:el=>{const i=invById(el.dataset.id);i.available=el.checked;toast(i.name+(i.available?' marked available':' marked unavailable. Menu items using it are hidden.'));render()},
+ menuAvail:el=>{const m=menuById(el.dataset.id);m.available=el.checked;const s=menuState(m);toast(m.name+(m.available?(s.ok?' is available to students':' enabled, but sold out: '+s.why):' hidden from students'));render()},
+ skind:el=>{$('#smenu').hidden=el.value!=='ready'},
+ mimg:el=>{const f=el.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,640/im.width),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);pendingImg=c.toDataURL('image/jpeg',.82);$('#mprev').innerHTML=`<div class="tile"><img src="${pendingImg}" alt="Preview"></div>`};im.src=r.result};r.readAsDataURL(f)},
+};
+document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(el&&A[el.dataset.act])A[el.dataset.act](el.dataset,el,e)});
+document.addEventListener('change',e=>{const el=e.target.closest('[data-chg]');if(el&&C[el.dataset.chg])C[el.dataset.chg](el)});
+document.addEventListener('input',e=>{const el=e.target;if(el.dataset.inp==='oq'){S.f.q=el.value;$('#olist').innerHTML=ordersList()}else if(el.dataset.inp==='wam')waLink(el.dataset.id)});
+document.addEventListener('submit',e=>{if(e.target.id==='loginForm'){e.preventDefault();const em=$('#em').value.trim().toLowerCase(),pw=$('#pw').value;const v=Object.values(VENDORS).find(x=>x.email===em);
+ if(!v||pw!==LOCK){$('#lerr').textContent='Email or password is wrong. Use one of the demo stalls above.';return}boot(v.key);render();toast('Welcome back, '+v.owner.split(' ')[0])}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&S.modal)closeModal()});
+/* chart tooltip */
+const tip=$('#tip');
+document.addEventListener('mouseover',e=>{const b=e.target.closest('[data-tip]');if(!b){tip.style.opacity=0;return}tip.innerHTML=b.dataset.tip;tip.style.opacity=1;const r=b.getBoundingClientRect(),w=tip.offsetWidth;tip.style.left=Math.max(8,Math.min(innerWidth-w-8,r.left+r.width/2-w/2))+'px';tip.style.top=Math.max(8,r.top-tip.offsetHeight-8)+'px'});
+document.addEventListener('focusin',e=>{if(e.target.matches('[data-tip]'))e.target.dispatchEvent(new MouseEvent('mouseover',{bubbles:true}))});
+document.addEventListener('scroll',()=>{tip.style.opacity=0},{passive:true});
+window.addEventListener('hashchange',()=>{if(!S.user)return;const[v,sub]=parseRoute(location.hash);if(v!==S.view||sub!==S.sub){S.view=v;S.sub=sub;S.f.q='';render()}});
+render();
+</script>

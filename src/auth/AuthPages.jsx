@@ -1,0 +1,192 @@
+import { useState } from 'react'
+import * as api from '../lib/api.js'
+import { useAuth } from '../lib/auth.jsx'
+import { Link, useRouter } from '../lib/router.jsx'
+import { Field, Icon, ImagePicker, Spinner } from '../lib/ui.jsx'
+import { UTM_LOCATIONS } from '../lib/util.js'
+
+export function Brand({ to = '/' }) {
+  return <Link to={to} className="brand"><span className="brand-mark"><Icon name="store" /></span>StallSync</Link>
+}
+
+function AuthFrame({ heading, blurb, brandTo, children }) {
+  return (
+    <div className="auth">
+      <aside className="auth-art">
+        <Brand to={brandTo} />
+        <div><h1>{heading}</h1><p>{blurb}</p></div>
+        <p className="small" style={{ margin: 0 }}>Made for the food stalls and students of UTM.</p>
+      </aside>
+      <main className="auth-main"><div className="auth-card">{children}</div></main>
+    </div>
+  )
+}
+
+function DemoHint({ role, fill }) {
+  const list = api.demoAccounts?.[role]
+  if (!list) return null
+  return (
+    <div className="demo-box">
+      <b>Preview mode.</b> Accounts here are saved in this browser only. Try a demo account:
+      {list.map((a) => <div key={a.email}><button type="button" onClick={() => fill(a)}>{a.label}</button> <span className="muted">({a.email} / {a.password})</span></div>)}
+    </div>
+  )
+}
+
+// Shared by the student login page and the business login page.
+export function LoginPage({ role }) {
+  const { refresh } = useAuth()
+  const { navigate, query } = useRouter()
+  const vendor = role === 'vendor'
+  const [f, setF] = useState({ email: '', password: '' })
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
+
+  async function submit(e) {
+    e.preventDefault()
+    setErr(''); setBusy(true)
+    try {
+      await api.signIn(f.email.trim(), f.password)
+      const s = await api.getSession()
+      if (s.profile?.role !== role) {
+        await api.signOut(); await refresh()
+        throw new Error(vendor ? 'This is a student account. Use the student login instead.' : 'This is a business account. Use the business login instead.')
+      }
+      await refresh()
+      navigate(query.get('next') || (vendor ? '/business' : '/explore'))
+    } catch (x) {
+      setErr(x.message || 'Could not log in')
+    } finally { setBusy(false) }
+  }
+
+  return (
+    <AuthFrame brandTo={vendor ? '/business/login' : '/'}
+      heading={vendor ? 'Run your stall from one calm place.' : 'Hungry? Order ahead and skip the queue.'}
+      blurb={vendor ? 'Manage orders, payments, stock and your menu in one dashboard.' : 'Pick a UTM stall, choose a pickup time and track your order.'}>
+      <div><h2>{vendor ? 'Business login' : 'Student login'}</h2><p className="muted" style={{ marginTop: 6 }}>Welcome back. Enter your email and password.</p></div>
+      <DemoHint role={role} fill={(a) => setF({ email: a.email, password: a.password })} />
+      <form className="form" onSubmit={submit}>
+        <Field label="Email"><input className="input" type="email" autoComplete="username" required value={f.email} onChange={set('email')} /></Field>
+        <Field label="Password"><input className="input" type="password" autoComplete="current-password" required value={f.password} onChange={set('password')} /></Field>
+        {err && <div className="note note-err" role="alert"><Icon name="alert" />{err}</div>}
+        <button className="btn btn-primary btn-block" disabled={busy}>{busy ? 'Logging in…' : 'Log in'}</button>
+      </form>
+      <p className="muted">
+        {vendor ? <>New here? <Link to="/business/register">Register your business</Link></> : <>No account yet? <Link to="/signup">Sign up</Link></>}
+      </p>
+      <p className="muted small">{vendor ? <>Ordering food? <Link to="/login">Student login</Link></> : <>Run a food business? <Link to="/business/login">Business login</Link></>}</p>
+    </AuthFrame>
+  )
+}
+
+export function CustomerSignup() {
+  const { refresh } = useAuth()
+  const { navigate } = useRouter()
+  const [f, setF] = useState({ fullName: '', email: '', password: '', phone: '', whatsapp: '' })
+  const [same, setSame] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const [done, setDone] = useState(false)
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
+
+  async function submit(e) {
+    e.preventDefault()
+    setErr('')
+    if (f.password.length < 6) return setErr('Use a password with at least 6 characters.')
+    setBusy(true)
+    try {
+      const r = await api.signUpCustomer({ ...f, email: f.email.trim(), whatsapp: same ? f.phone : f.whatsapp })
+      if (r.needsConfirmation) setDone(true)
+      else { await refresh(); navigate('/explore') }
+    } catch (x) { setErr(x.message) } finally { setBusy(false) }
+  }
+
+  return (
+    <AuthFrame heading="Order from UTM stalls in a few taps." blurb="Create a student account to place orders and track them.">
+      {done ? (
+        <div className="stack">
+          <h2>Check your email</h2>
+          <div className="note note-ok"><Icon name="check" />Your account was created. Open the confirmation link we emailed to {f.email}, then log in.</div>
+          <Link to="/login" className="btn btn-primary">Go to login</Link>
+        </div>
+      ) : (
+        <>
+          <div><h2>Create a student account</h2><p className="muted" style={{ marginTop: 6 }}>Vendors use your WhatsApp number to message you about your order.</p></div>
+          <DemoHint role="customer" fill={() => navigate('/login')} />
+          <form className="form" onSubmit={submit}>
+            <Field label="Full name"><input className="input" required value={f.fullName} onChange={set('fullName')} /></Field>
+            <Field label="Email"><input className="input" type="email" required value={f.email} onChange={set('email')} /></Field>
+            <Field label="Password" hint="At least 6 characters"><input className="input" type="password" required value={f.password} onChange={set('password')} autoComplete="new-password" /></Field>
+            <Field label="Phone number"><input className="input" type="tel" required placeholder="012-345 6789" value={f.phone} onChange={set('phone')} /></Field>
+            <label className="check"><input type="checkbox" checked={same} onChange={(e) => setSame(e.target.checked)} />My WhatsApp number is the same</label>
+            {!same && <Field label="WhatsApp number"><input className="input" type="tel" required value={f.whatsapp} onChange={set('whatsapp')} /></Field>}
+            {err && <div className="note note-err" role="alert"><Icon name="alert" />{err}</div>}
+            <button className="btn btn-primary btn-block" disabled={busy}>{busy ? 'Creating account…' : 'Create account'}</button>
+          </form>
+          <p className="muted">Already registered? <Link to="/login">Log in</Link></p>
+        </>
+      )}
+    </AuthFrame>
+  )
+}
+
+export function VendorRegister() {
+  const { refresh } = useAuth()
+  const { navigate } = useRouter()
+  const [f, setF] = useState({ businessName: '', ownerName: '', email: '', password: '', phone: '', whatsapp: '', description: '', location: UTM_LOCATIONS[0] })
+  const [logo, setLogo] = useState(null)
+  const [same, setSame] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const [done, setDone] = useState(null)
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
+
+  async function submit(e) {
+    e.preventDefault()
+    setErr('')
+    if (f.password.length < 6) return setErr('Use a password with at least 6 characters.')
+    setBusy(true)
+    try {
+      const r = await api.signUpVendor({ ...f, email: f.email.trim(), whatsapp: same ? f.phone : f.whatsapp, logoFile: logo })
+      if (r.needsConfirmation) setDone(r)
+      else { await refresh(); navigate('/business') }
+    } catch (x) { setErr(x.message) } finally { setBusy(false) }
+  }
+
+  return (
+    <AuthFrame brandTo="/business/login" heading="Put your stall in front of every UTM student." blurb="Register your business, add your menu and start receiving orders. Your shop appears on the student site automatically.">
+      {done ? (
+        <div className="stack">
+          <h2>Check your email</h2>
+          <div className="note note-ok"><Icon name="check" />Your business was registered. Open the confirmation link we emailed to {f.email}, then log in.{done.logoSkipped && ' You can upload your logo in Business Profile after logging in.'}</div>
+          <Link to="/business/login" className="btn btn-primary">Go to login</Link>
+        </div>
+      ) : (
+        <>
+          <div><h2>Register your business</h2><p className="muted" style={{ marginTop: 6 }}>Takes about two minutes. You can change everything later.</p></div>
+          <DemoHint role="vendor" fill={() => navigate('/business/login')} />
+          <form className="form" onSubmit={submit}>
+            <ImagePicker round name={f.businessName} label="Upload logo" onPick={setLogo} />
+            <Field label="Business or warung name"><input className="input" required value={f.businessName} onChange={set('businessName')} /></Field>
+            <Field label="Owner's name"><input className="input" required value={f.ownerName} onChange={set('ownerName')} /></Field>
+            <div className="grid2">
+              <Field label="Email"><input className="input" type="email" required value={f.email} onChange={set('email')} /></Field>
+              <Field label="Password" hint="At least 6 characters"><input className="input" type="password" required autoComplete="new-password" value={f.password} onChange={set('password')} /></Field>
+            </div>
+            <Field label="Phone number"><input className="input" type="tel" required placeholder="012-345 6789" value={f.phone} onChange={set('phone')} /></Field>
+            <label className="check"><input type="checkbox" checked={same} onChange={(e) => setSame(e.target.checked)} />WhatsApp number is the same as my phone</label>
+            {!same && <Field label="WhatsApp number"><input className="input" type="tel" required value={f.whatsapp} onChange={set('whatsapp')} /></Field>}
+            <Field label="Location in UTM"><select className="input" value={f.location} onChange={set('location')}>{UTM_LOCATIONS.map((l) => <option key={l}>{l}</option>)}</select></Field>
+            <Field label="Business description"><textarea className="input" required placeholder="What do you sell? What are you known for?" value={f.description} onChange={set('description')} /></Field>
+            {err && <div className="note note-err" role="alert"><Icon name="alert" />{err}</div>}
+            <button className="btn btn-primary btn-block" disabled={busy}>{busy ? 'Creating your business…' : 'Register your business'}</button>
+          </form>
+          <p className="muted">Already registered? <Link to="/business/login">Log in</Link></p>
+        </>
+      )}
+    </AuthFrame>
+  )
+}
+
+export function FullPageLoading() { return <div style={{ minHeight: '60vh', display: 'grid', placeItems: 'center' }}><Spinner /></div> }

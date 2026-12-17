@@ -1,0 +1,45 @@
+import { useState } from 'react'
+import { useAuth } from '../lib/auth.jsx'
+import { Link, useRouter } from '../lib/router.jsx'
+import { Icon } from '../lib/ui.jsx'
+import { Brand } from '../auth/AuthPages.jsx'
+import { cartCount, useCart } from './cart.js'
+
+export default function CustomerLayout({ children }) {
+  const { user, profile, logout } = useAuth()
+  const { path, navigate } = useRouter()
+  const [open, setOpen] = useState(false)
+  const cart = useCart()
+  const n = cartCount(cart)
+  const isCustomer = user && profile?.role === 'customer'
+  const cur = (p) => (path === p || (p !== '/' && path.startsWith(p + '/')) ? 'page' : undefined)
+  const go = () => setOpen(false)
+
+  return (
+    <>
+      <header className="site-top">
+        <div className="container site-nav">
+          <Brand to="/" />
+          <button className="btn btn-icon nav-toggle" onClick={() => setOpen(!open)} aria-label="Menu" aria-expanded={open}><Icon name="ham" /></button>
+          <nav className={'site-links' + (open ? ' open' : '')} aria-label="Main">
+            <Link to="/" aria-current={path === '/' ? 'page' : undefined} onClick={go}>Home</Link>
+            <Link to="/explore" aria-current={cur('/explore') || cur('/shop')} onClick={go}>Explore Vendors</Link>
+            <Link to="/orders" aria-current={cur('/orders')} onClick={go}>My Orders</Link>
+            <Link to="/account" aria-current={cur('/account')} onClick={go}>My Account</Link>
+            <Link to="/cart" aria-current={cur('/cart')} onClick={go}><Icon name="cart" />Cart {n > 0 && <span className="cart-badge">{n}</span>}</Link>
+            {isCustomer
+              ? <button className="linkish" onClick={async () => { go(); await logout(); navigate('/') }}>Log out</button>
+              : <Link to="/login" className="btn btn-primary btn-sm" onClick={go}>Login / Sign Up</Link>}
+          </nav>
+        </div>
+      </header>
+      <main className="container">{children}</main>
+      <footer className="container foot">
+        <div className="row between">
+          <span>StallSync for UTM students.</span>
+          <Link to="/business/login">Run a food business? Business portal</Link>
+        </div>
+      </footer>
+    </>
+  )
+}

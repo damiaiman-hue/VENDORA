@@ -1,0 +1,349 @@
+-- StallSync database schema. Run this whole file once in Supabase: SQL Editor > New query > paste > Run.
+-- It creates the tables, row level security (RLS) policies, ordering functions and the image bucket.
+
+create extension if not exists pgcrypto;
+
+-- ============ TABLES ============
+create table if not exists public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  role text not null check (role in ('vendor','customer')),
+  full_name text not null default '',
+  phone text not null default '',
+  whatsapp text not null default '',
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.vendors (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null unique references public.profiles(id) on delete cascade,
+  name text not null,
+  description text not null default '',
+  location text not null default '',
+  phone text not null default '',
+  whatsapp text not null default '',
+  logo_url text,
+  is_open boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.inventory_items (
+  id uuid primary key default gen_random_uuid(),
+  vendor_id uuid not null references public.vendors(id) on delete cascade,
+  name text not null,
+  kind text not null default 'ingredient' check (kind in ('ingredient','ready')),
+  unit text not null default 'pcs',
+  quantity numeric(12,3) not null default 0 check (quantity >= 0),
+  reorder_level numeric(12,3) not null default 0 check (reorder_level >= 0),
+  available boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.menu_items (
+  id uuid primary key default gen_random_uuid(),
+  vendor_id uuid not null references public.vendors(id) on delete cascade,
+  name text not null,
+  description text not null default '',
+  category text not null default 'Other',
+  price numeric(8,2) not null check (price >= 0),
+  image_url text,
+  available boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+-- Which inventory items one serving of a menu item uses (links menu availability to stock).
+create table if not exists public.menu_item_ingredients (
+  menu_item_id uuid not null references public.menu_items(id) on delete cascade,
+  inventory_item_id uuid not null references public.inventory_items(id) on delete cascade,
+  quantity numeric(12,3) not null check (quantity > 0),
+  primary key (menu_item_id, inventory_item_id)
+);
+
+create table if not exists public.orders (
+  id uuid primary key default gen_random_uuid(),
+  order_no bigint generated always as identity,
+  vendor_id uuid not null references public.vendors(id) on delete cascade,
+  customer_id uuid not null references public.profiles(id) on delete cascade,
+  customer_name text not null,
+  customer_phone text not null default '',
+  customer_whatsapp text not null default '',
+  status text not null default 'Pending'
+    check (status in ('Pending','Confirmed','Preparing','Ready for Pickup','Completed','Cancelled')),
+  pickup_time text not null,
+  payment_method text not null
+    check (payment_method in ('DuitNow QR','Online Banking (FPX)','Touch ''n Go eWallet','Cash on pickup')),
+  payment_status text not null default 'unpaid' check (payment_status in ('unpaid','paid','refunded')),
+  payment_claimed boolean not null default false,   -- student says they paid; vendor must still confirm
+  payment_ref text,
+  paid_at timestamptz,
+  note text not null default '',
+  total numeric(10,2) not null default 0,
+  stock_deducted jsonb,                              -- inventory taken for this order (null = not yet deducted)
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.order_items (
+  id uuid primary key default gen_random_uuid(),
+  order_id uuid not null references public.orders(id) on delete cascade,
+  menu_item_id uuid references public.menu_items(id) on delete set null,
+  name text not null,
+  price numeric(8,2) not null,
+  quantity int not null check (quantity > 0)
+);
+
+create table if not exists public.payment_events (
+  id uuid primary key default gen_random_uuid(),
+  order_id uuid not null references public.orders(id) on delete cascade,
+  vendor_id uuid not null references public.vendors(id) on delete cascade,
+  kind text not null check (kind in ('payment','refund')),
+  amount numeric(10,2) not null,
+  method text,
+  reference text,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_orders_vendor on public.orders(vendor_id, created_at desc);
+create index if not exists idx_orders_customer on public.orders(customer_id, created_at desc);
+create index if not exists idx_menu_vendor on public.menu_items(vendor_id);
+create index if not exists idx_inv_vendor on public.inventory_items(vendor_id);
+
+-- ============ HELPERS ============
+create or replace function public.owns_vendor(v uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.vendors where id = v and owner_id = auth.uid())
+$$;
+
+create or replace function public.my_role() returns text
+language sql stable security definer set search_path = public as $$
+  select role from public.profiles where id = auth.uid()
+$$;
+
+-- Creates the profile (and the business, for vendors) as soon as a user signs up.
+-- The sign-up form sends these details as user metadata, so this also works when email confirmation is on.
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  m jsonb := coalesce(new.raw_user_meta_data, '{}'::jsonb);
+  r text := coalesce(m->>'role', 'customer');
+begin
+  if r not in ('vendor','customer') then r := 'customer'; end if;
+  insert into public.profiles (id, role, full_name, phone, whatsapp)
+  values (new.id, r, coalesce(m->>'full_name',''), coalesce(m->>'phone',''), coalesce(m->>'whatsapp',''));
+  if r = 'vendor' then
+    insert into public.vendors (owner_id, name, description, location, phone, whatsapp)
+    values (new.id, coalesce(nullif(m->>'business_name',''), 'My food business'),
+            coalesce(m->>'description',''), coalesce(m->>'location',''),
+            coalesce(m->>'phone',''), coalesce(m->>'whatsapp',''));
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- ============ PUBLIC MENU VIEW ============
+-- Students can see whether an item can be ordered right now without being able to read the vendor's inventory.
+create or replace view public.menu_public as
+select m.id, m.vendor_id, m.name, m.description, m.category, m.price, m.image_url, m.available,
+  (m.available and not exists (
+     select 1 from public.menu_item_ingredients r
+     join public.inventory_items i on i.id = r.inventory_item_id
+     where r.menu_item_id = m.id and (not i.available or i.quantity < r.quantity)
+  )) as orderable
+from public.menu_items m;
+grant select on public.menu_public to anon, authenticated;
+
+-- ============ ROW LEVEL SECURITY ============
+alter table public.profiles enable row level security;
+alter table public.vendors enable row level security;
+alter table public.inventory_items enable row level security;
+alter table public.menu_items enable row level security;
+alter table public.menu_item_ingredients enable row level security;
+alter table public.orders enable row level security;
+alter table public.order_items enable row level security;
+alter table public.payment_events enable row level security;
+
+-- profiles: you only see and edit your own (you cannot change your role)
+drop policy if exists "profiles read own" on public.profiles;
+create policy "profiles read own" on public.profiles for select to authenticated using (id = auth.uid());
+drop policy if exists "profiles update own" on public.profiles;
+create policy "profiles update own" on public.profiles for update to authenticated
+  using (id = auth.uid()) with check (id = auth.uid() and role = public.my_role());
+
+-- vendors: everyone can browse; only the owner can change
+drop policy if exists "vendors public read" on public.vendors;
+create policy "vendors public read" on public.vendors for select to anon, authenticated using (true);
+drop policy if exists "vendors owner update" on public.vendors;
+create policy "vendors owner update" on public.vendors for update to authenticated
+  using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+
+-- menu: everyone can read; only the owner can write
+drop policy if exists "menu public read" on public.menu_items;
+create policy "menu public read" on public.menu_items for select to anon, authenticated using (true);
+drop policy if exists "menu owner insert" on public.menu_items;
+create policy "menu owner insert" on public.menu_items for insert to authenticated with check (public.owns_vendor(vendor_id));
+drop policy if exists "menu owner update" on public.menu_items;
+create policy "menu owner update" on public.menu_items for update to authenticated
+  using (public.owns_vendor(vendor_id)) with check (public.owns_vendor(vendor_id));
+drop policy if exists "menu owner delete" on public.menu_items;
+create policy "menu owner delete" on public.menu_items for delete to authenticated using (public.owns_vendor(vendor_id));
+
+-- recipes and inventory: owner only (students never see stock numbers)
+drop policy if exists "recipe owner all" on public.menu_item_ingredients;
+create policy "recipe owner all" on public.menu_item_ingredients for all to authenticated
+  using (exists (select 1 from public.menu_items m where m.id = menu_item_id and public.owns_vendor(m.vendor_id)))
+  with check (exists (select 1 from public.menu_items m where m.id = menu_item_id and public.owns_vendor(m.vendor_id)));
+drop policy if exists "inventory owner all" on public.inventory_items;
+create policy "inventory owner all" on public.inventory_items for all to authenticated
+  using (public.owns_vendor(vendor_id)) with check (public.owns_vendor(vendor_id));
+
+-- orders: the student who placed it and the vendor who received it can read. Nobody writes directly:
+-- all changes go through the functions below so the rules (stock, payment) cannot be bypassed.
+drop policy if exists "orders read" on public.orders;
+create policy "orders read" on public.orders for select to authenticated
+  using (customer_id = auth.uid() or public.owns_vendor(vendor_id));
+drop policy if exists "order items read" on public.order_items;
+create policy "order items read" on public.order_items for select to authenticated
+  using (exists (select 1 from public.orders o where o.id = order_id and (o.customer_id = auth.uid() or public.owns_vendor(o.vendor_id))));
+drop policy if exists "payment events read" on public.payment_events;
+create policy "payment events read" on public.payment_events for select to authenticated
+  using (public.owns_vendor(vendor_id) or exists (select 1 from public.orders o where o.id = order_id and o.customer_id = auth.uid()));
+
+-- ============ ORDER FUNCTIONS ============
+-- Student places an order. Prices and availability are read from the database, never trusted from the browser.
+create or replace function public.place_order(p_vendor uuid, p_items jsonb, p_pickup text, p_method text, p_note text default '')
+returns uuid language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  prof public.profiles%rowtype;
+  v public.vendors%rowtype;
+  it jsonb; mp record; qty int; tot numeric(10,2) := 0; oid uuid;
+begin
+  if uid is null then raise exception 'Please log in first'; end if;
+  select * into prof from public.profiles where id = uid;
+  if prof.role is distinct from 'customer' then raise exception 'Only student accounts can place orders'; end if;
+  select * into v from public.vendors where id = p_vendor;
+  if not found then raise exception 'That business was not found'; end if;
+  if not v.is_open then raise exception '% is not taking orders right now', v.name; end if;
+  if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then raise exception 'Your cart is empty'; end if;
+  if p_method not in ('DuitNow QR','Online Banking (FPX)','Touch ''n Go eWallet','Cash on pickup') then raise exception 'Choose a payment method'; end if;
+  if coalesce(trim(p_pickup),'') = '' then raise exception 'Choose a pickup time'; end if;
+
+  insert into public.orders (vendor_id, customer_id, customer_name, customer_phone, customer_whatsapp, pickup_time, payment_method, note)
+  values (p_vendor, uid, prof.full_name, prof.phone, prof.whatsapp, p_pickup, p_method, left(coalesce(p_note,''), 300))
+  returning id into oid;
+
+  for it in select * from jsonb_array_elements(p_items) loop
+    qty := (it->>'quantity')::int;
+    if qty is null or qty < 1 or qty > 20 then raise exception 'Invalid quantity'; end if;
+    select * into mp from public.menu_public where id = (it->>'menu_item_id')::uuid and vendor_id = p_vendor;
+    if not found then raise exception 'An item is no longer on the menu'; end if;
+    if not mp.orderable then raise exception '% is sold out', mp.name; end if;
+    insert into public.order_items (order_id, menu_item_id, name, price, quantity) values (oid, mp.id, mp.name, mp.price, qty);
+    tot := tot + mp.price * qty;
+  end loop;
+
+  update public.orders set total = tot where id = oid;
+  return oid;
+end $$;
+
+-- Vendor changes an order's status. STOCK RULE: ingredients are deducted once, when an order first becomes
+-- Confirmed (or later). Cancelling it or moving it back to Pending returns that stock. Completing does not deduct again.
+create or replace function public.set_order_status(p_order uuid, p_status text) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  o public.orders%rowtype; want boolean; need jsonb; short text;
+begin
+  select * into o from public.orders where id = p_order for update;
+  if not found or not public.owns_vendor(o.vendor_id) then raise exception 'Order not found'; end if;
+  if p_status not in ('Pending','Confirmed','Preparing','Ready for Pickup','Completed','Cancelled') then raise exception 'Invalid status'; end if;
+  want := p_status in ('Confirmed','Preparing','Ready for Pickup','Completed');
+
+  if want and o.stock_deducted is null then
+    select coalesce(jsonb_object_agg(s.iid::text, s.qty), '{}'::jsonb) into need from (
+      select r.inventory_item_id as iid, sum(r.quantity * oi.quantity) as qty
+      from public.order_items oi join public.menu_item_ingredients r on r.menu_item_id = oi.menu_item_id
+      where oi.order_id = o.id group by r.inventory_item_id) s;
+    select string_agg(i.name, ', ') into short
+      from public.inventory_items i join jsonb_each_text(need) n on n.key = i.id::text
+      where i.quantity < n.value::numeric;
+    if short is not null then raise exception 'Not enough stock: %', short; end if;
+    update public.inventory_items i set quantity = i.quantity - n.value::numeric
+      from jsonb_each_text(need) n where n.key = i.id::text;
+    update public.orders set stock_deducted = need where id = o.id;
+  elsif not want and o.stock_deducted is not null then
+    update public.inventory_items i set quantity = i.quantity + n.value::numeric
+      from jsonb_each_text(o.stock_deducted) n where n.key = i.id::text;
+    update public.orders set stock_deducted = null where id = o.id;
+  end if;
+
+  update public.orders set status = p_status where id = o.id;
+end $$;
+
+-- Only the vendor can mark an order as paid.
+create or replace function public.confirm_payment(p_order uuid, p_method text, p_ref text default null) returns void
+language plpgsql security definer set search_path = public as $$
+declare o public.orders%rowtype; ref text;
+begin
+  select * into o from public.orders where id = p_order for update;
+  if not found or not public.owns_vendor(o.vendor_id) then raise exception 'Order not found'; end if;
+  if o.status = 'Cancelled' then raise exception 'This order was cancelled'; end if;
+  if o.payment_status = 'paid' then raise exception 'This order is already marked as paid'; end if;
+  ref := coalesce(nullif(trim(p_ref),''), 'PAY-' || o.order_no);
+  update public.orders set payment_status = 'paid', payment_method = p_method, payment_ref = ref, paid_at = now(), payment_claimed = false where id = o.id;
+  insert into public.payment_events (order_id, vendor_id, kind, amount, method, reference) values (o.id, o.vendor_id, 'payment', o.total, p_method, ref);
+end $$;
+
+create or replace function public.mark_refunded(p_order uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare o public.orders%rowtype;
+begin
+  select * into o from public.orders where id = p_order for update;
+  if not found or not public.owns_vendor(o.vendor_id) then raise exception 'Order not found'; end if;
+  if o.status <> 'Cancelled' or o.payment_status <> 'paid' then raise exception 'Only cancelled, paid orders can be refunded'; end if;
+  update public.orders set payment_status = 'refunded' where id = o.id;
+  insert into public.payment_events (order_id, vendor_id, kind, amount, method, reference) values (o.id, o.vendor_id, 'refund', o.total, o.payment_method, o.payment_ref);
+end $$;
+
+-- Student tells the vendor they have paid. This does NOT mark the order paid.
+create or replace function public.claim_payment(p_order uuid, p_ref text default null) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  update public.orders set payment_claimed = true, payment_ref = coalesce(nullif(trim(p_ref),''), payment_ref)
+  where id = p_order and customer_id = auth.uid() and payment_status = 'unpaid' and status <> 'Cancelled';
+  if not found then raise exception 'Order not found'; end if;
+end $$;
+
+create or replace function public.cancel_my_order(p_order uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  update public.orders set status = 'Cancelled' where id = p_order and customer_id = auth.uid() and status = 'Pending';
+  if not found then raise exception 'Only orders the vendor has not confirmed yet can be cancelled'; end if;
+end $$;
+
+revoke all on function public.place_order(uuid, jsonb, text, text, text) from public, anon;
+revoke all on function public.set_order_status(uuid, text) from public, anon;
+revoke all on function public.confirm_payment(uuid, text, text) from public, anon;
+revoke all on function public.mark_refunded(uuid) from public, anon;
+revoke all on function public.claim_payment(uuid, text) from public, anon;
+revoke all on function public.cancel_my_order(uuid) from public, anon;
+grant execute on function public.place_order(uuid, jsonb, text, text, text) to authenticated;
+grant execute on function public.set_order_status(uuid, text) to authenticated;
+grant execute on function public.confirm_payment(uuid, text, text) to authenticated;
+grant execute on function public.mark_refunded(uuid) to authenticated;
+grant execute on function public.claim_payment(uuid, text) to authenticated;
+grant execute on function public.cancel_my_order(uuid) to authenticated;
+
+-- ============ STORAGE (logos and food photos) ============
+insert into storage.buckets (id, name, public) values ('media', 'media', true) on conflict (id) do nothing;
+drop policy if exists "media public read" on storage.objects;
+create policy "media public read" on storage.objects for select using (bucket_id = 'media');
+drop policy if exists "media owner upload" on storage.objects;
+create policy "media owner upload" on storage.objects for insert to authenticated
+  with check (bucket_id = 'media' and (storage.foldername(name))[1] = auth.uid()::text);
+drop policy if exists "media owner update" on storage.objects;
+create policy "media owner update" on storage.objects for update to authenticated
+  using (bucket_id = 'media' and (storage.foldername(name))[1] = auth.uid()::text);
+drop policy if exists "media owner delete" on storage.objects;
+create policy "media owner delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'media' and (storage.foldername(name))[1] = auth.uid()::text);

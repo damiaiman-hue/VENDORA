@@ -1,0 +1,102 @@
+import { useState } from 'react'
+import * as api from '../lib/api.js'
+import { Avatar, Empty, ErrorNote, Field, Icon, Modal, PayPill, Spinner, StatusPill, useToast } from '../lib/ui.jsx'
+import { money, NEXT_STATUS, orderNo, PAY_METHODS, phoneShow, STATUSES, timeOf, waLink, dayOf, qty } from '../lib/util.js'
+import { useAuth } from '../lib/auth.jsx'
+import { useVendorData } from './data.jsx'
+
+export function ConfirmPaymentModal({ order, onClose, onDone }) {
+  const toast = useToast()
+  const [method, setMethod] = useState(order.payment_method)
+  const [ref, setRef] = useState(order.payment_ref || '')
+  const [busy, setBusy] = useState(false)
+  async function go() {
+    setBusy(true)
+    try { await api.confirmPayment(order.id, method, ref); toast(`Payment of ${money(order.total)} confirmed`); onDone(); onClose() }
+    catch (e) { toast(e.message, 'err') } finally { setBusy(false) }
+  }
+  return (
+    <Modal title="Confirm payment" onClose={onClose} footer={<><button className="btn" onClick={onClose}>Not yet</button><button className="btn btn-primary" disabled={busy} onClick={go}><Icon name="check" size={16} />Payment received</button></>}>
+      <div className="note">Only confirm after the money is in your DuitNow, TNG or bank app, or you hold the cash. Students cannot mark orders as paid.</div>
+      <dl className="kv"><dt>Student</dt><dd>{order.customer_name}</dd><dt>Order</dt><dd>{orderNo(order)}</dd><dt>Amount</dt><dd className="price" style={{ fontSize: 20 }}>{money(order.total)}</dd>{order.payment_claimed && <><dt>Student says</dt><dd>They have paid</dd></>}</dl>
+      <div className="grid2">
+        <Field label="Received via"><select className="input" value={method} onChange={(e) => setMethod(e.target.value)}>{PAY_METHODS.map((m) => <option key={m}>{m}</option>)}</select></Field>
+        <Field label="Reference (optional)"><input className="input" value={ref} onChange={(e) => setRef(e.target.value)} /></Field>
+      </div>
+    </Modal>
+  )
+}
+
+function OrderModal({ id, onClose }) {
+  const { vendor } = useAuth()
+  const { orders, reload } = useVendorData()
+  const toast = useToast()
+  const [pay, setPay] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const o = orders.find((x) => x.id === id)
+  if (!o) return null
+  const first = o.customer_name.split(' ')[0]
+  const items = o.order_items.map((i) => `${i.quantity}x ${i.name}`).join(', ')
+  const templates = [
+    ['Order confirmed', `Salam ${first}, this is ${vendor.name}. Your order ${orderNo(o)} (${items}) totalling ${money(o.total)} is confirmed. Pickup: ${o.pickup_time}. Terima kasih!`],
+    ['Ready for pickup', `Hi ${first}, your order ${orderNo(o)} is ready for pickup at ${vendor.name}, ${vendor.location}. Terima kasih!`],
+    ...(o.payment_status === 'unpaid' ? [['Payment reminder', `Hi ${first}, a reminder that order ${orderNo(o)} (${money(o.total)}) is not paid yet. You can pay via ${o.payment_method}. Terima kasih!`]] : []),
+  ]
+  const wa = o.customer_whatsapp || o.customer_phone
+
+  async function status(s) {
+    setBusy(true)
+    try { await api.setOrderStatus(o.id, s); toast(`${orderNo(o)} is now ${s}`); await reload() } catch (e) { toast(e.message, 'err') } finally { setBusy(false) }
+  }
+  const next = NEXT_STATUS[o.status]
+  return (
+    <Modal wide title={`Order ${orderNo(o)}`} onClose={onClose}>
+      <div className="row"><StatusPill status={o.status} /><PayPill order={o} /><span className="muted small">{dayOf(o.created_at)}, {timeOf(o.created_at)}</span></div>
+      <div className="row between">
+        <div className="row"><Avatar name={o.customer_name} size={44} /><div><b>{o.customer_name}</b><div className="muted">{phoneShow(wa)}</div></div></div>
+        <span className="muted small">WhatsApp</span>
+      </div>
+      <div className="row">{templates.map(([label, text]) => <a key={label} className="btn btn-sm btn-wa" target="_blank" rel="noopener noreferrer" href={waLink(wa, text)}><Icon name="wa" size={16} />{label}</a>)}</div>
+      <div className="table-wrap"><table style={{ minWidth: 0 }}><tbody>
+        {o.order_items.map((i) => <tr key={i.id}><td>{i.quantity}× {i.name}</td><td className="r num">{money(i.price * i.quantity)}</td></tr>)}
+        <tr><td><b>Total</b></td><td className="r num"><b>{money(o.total)}</b></td></tr>
+      </tbody></table></div>
+      <dl className="kv"><dt>Pickup</dt><dd>{o.pickup_time}</dd><dt>Payment method</dt><dd>{o.payment_method}</dd><dt>Payment reference</dt><dd>{o.payment_ref || 'Not confirmed yet'}</dd>{o.note && <><dt>Note</dt><dd>{o.note}</dd></>}
+        <dt>Stock</dt><dd>{o.stock_deducted ? 'Deducted from inventory' : 'Not deducted yet'}</dd></dl>
+      <div className="row">
+        {next && <button className="btn btn-primary" disabled={busy} onClick={() => status(next[0])}>{next[1]}<Icon name="arrow" size={16} /></button>}
+        {o.status !== 'Cancelled' && o.payment_status === 'unpaid' && <button className="btn" onClick={() => setPay(true)}><Icon name="check" size={16} />Confirm payment</button>}
+        <select className="input" style={{ width: 'auto' }} aria-label="Change status" value={o.status} disabled={busy} onChange={(e) => status(e.target.value)}>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select>
+      </div>
+      {pay && <ConfirmPaymentModal order={o} onClose={() => setPay(false)} onDone={reload} />}
+    </Modal>
+  )
+}
+
+const TABS = [['active', 'Active'], ['Pending', 'Pending'], ['Preparing', 'Preparing'], ['Ready for Pickup', 'Ready'], ['Completed', 'Completed'], ['Cancelled', 'Cancelled']]
+const inTab = (o, t) => (t === 'active' ? !['Completed', 'Cancelled'].includes(o.status) : t === 'Preparing' ? ['Confirmed', 'Preparing'].includes(o.status) : o.status === t)
+
+export default function VendorOrders() {
+  const { orders, loading, error, reload } = useVendorData()
+  const [tab, setTab] = useState('active')
+  const [open, setOpen] = useState(null)
+  const list = orders.filter((o) => inTab(o, tab))
+  return (
+    <div className="stack">
+      <div className="vhead"><div><h1>Orders</h1><p>Students' orders arrive here. Open one to update it or message the student.</p></div></div>
+      {error && <ErrorNote onRetry={reload}>{error}</ErrorNote>}
+      <div className="tabs" role="group" aria-label="Order status">{TABS.map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}<small>{orders.filter((o) => inTab(o, k)).length}</small></button>)}</div>
+      <div className="card card-flush list">
+        {loading ? <Spinner /> : list.length === 0 ? <Empty title="Nothing here">No orders in this tab.</Empty>
+          : list.map((o) => (
+            <button key={o.id} className="lrow" onClick={() => setOpen(o.id)}>
+              <div className="who"><Avatar name={o.customer_name} size={40} /><span><b>{o.customer_name}</b><span className="muted small">{orderNo(o)} · pickup {o.pickup_time}</span></span></div>
+              <span className="muted ellip items">{o.order_items.map((i) => `${i.quantity}× ${i.name}`).join(', ')}</span>
+              <b className="num">{money(o.total)}</b><PayPill order={o} /><StatusPill status={o.status} />
+            </button>
+          ))}
+      </div>
+      {open && <OrderModal id={open} onClose={() => setOpen(null)} />}
+    </div>
+  )
+}
