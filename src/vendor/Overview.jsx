@@ -1,7 +1,7 @@
 import { useAuth } from '../lib/auth.jsx'
 import { Link } from '../lib/router.jsx'
-import { Avatar, Empty, Icon, PayPill, StatusPill } from '../lib/ui.jsx'
-import { isToday, money, orderNo, stockState, timeOf } from '../lib/util.js'
+import { Avatar, Empty, Icon, PayPill, Pill, StatusPill } from '../lib/ui.jsx'
+import { isDelivery, isToday, money, orderNo, stockState, timeOf } from '../lib/util.js'
 import { useVendorData } from './data.jsx'
 
 export default function VendorOverview() {
@@ -17,7 +17,7 @@ export default function VendorOverview() {
   return (
     <div className="stack" style={{ gap: 32 }}>
       <div className="vhead">
-        <div><h1>Good day, {vendor.name}</h1><p>Here is how today is going.</p></div>
+        <div><p className="eyebrow">NO. 01 · <b>GOOD DAY</b></p><h1>Good day, {vendor.name}</h1><p className="sub">Here is how today is going.</p></div>
         <Link to={'/shop/' + vendor.id} className="btn"><Icon name="store" />See your shop as a student</Link>
       </div>
       <div className="stats">
@@ -32,10 +32,11 @@ export default function VendorOverview() {
         <div className="card card-flush list">
           {orders.length === 0 ? <Empty title="No orders yet">Orders from students will appear here the moment they are placed.</Empty>
             : orders.slice(0, 5).map((o) => (
-              <Link key={o.id} to="/business/orders" className="lrow" style={{ gridTemplateColumns: 'minmax(0,1.4fr) minmax(0,1fr) auto auto auto', textDecoration: 'none', color: 'inherit' }}>
+              <Link key={o.id} to="/business/orders" className="lrow">
                 <div className="who"><Avatar name={o.customer_name} size={36} /><span><b>{o.customer_name}</b><span className="muted small">{orderNo(o)} · {timeOf(o.created_at)}</span></span></div>
-                <span className="muted ellip">{o.order_items.map((i) => `${i.quantity}× ${i.name}`).join(', ')}</span>
-                <b className="num">{money(o.total)}</b><PayPill order={o} /><StatusPill status={o.status} />
+                <span className="items">{o.order_items.map((i) => `${i.quantity}× ${i.name}`).join(', ')}</span>
+                <b className="amt">{money(o.total)}</b>
+                <span className="pills">{isDelivery(o) && <Pill tone="orange">Delivery</Pill>}<PayPill order={o} /><StatusPill status={o.status} delivery={isDelivery(o)} /></span>
               </Link>
             ))}
         </div>

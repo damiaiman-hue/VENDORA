@@ -188,8 +188,8 @@ export async function markRefunded(id) {
 }
 
 /* ---------- customer: orders ---------- */
-export async function placeOrder({ vendorId, items, pickup, method, note }) {
-  return unwrap(await supabase.rpc('place_order', { p_vendor: vendorId, p_items: items, p_pickup: pickup, p_method: method, p_note: note || '' }))
+export async function placeOrder({ vendorId, items, pickup, method, note, fulfilment = 'pickup', address = '' }) {
+  return unwrap(await supabase.rpc('place_order', { p_vendor: vendorId, p_items: items, p_pickup: pickup, p_method: method, p_note: note || '', p_fulfilment: fulfilment, p_address: address }))
 }
 export async function listMyOrders() {
   return unwrap(

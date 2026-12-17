@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import * as api from '../lib/api.js'
 import { useAuth } from '../lib/auth.jsx'
 import { Link, useRouter } from '../lib/router.jsx'
+import { useLoad } from '../lib/hooks.js'
 import { Empty, Field, Icon, useToast } from '../lib/ui.jsx'
 import { money, pickupSlots, PAY_METHODS } from '../lib/util.js'
 import { cartAdd, cartClear, cartSetQty, cartTotal, useCart } from './cart.js'
@@ -15,6 +16,9 @@ export default function CartPage() {
   const [pickup, setPickup] = useState(slots[0])
   const [method, setMethod] = useState(PAY_METHODS[0])
   const [note, setNote] = useState('')
+  const [mode, setMode] = useState('pickup')
+  const [address, setAddress] = useState('')
+  const vendor = useLoad(() => (cart.vendorId ? api.getVendor(cart.vendorId) : Promise.resolve(null)), [cart.vendorId])
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
 
@@ -22,12 +26,16 @@ export default function CartPage() {
     return <section className="section"><Empty title="Your cart is empty"><Link to="/explore">Find something to eat</Link></Empty></section>
 
   const isCustomer = user && profile?.role === 'customer'
+  const canDeliver = Boolean(vendor.data?.offers_delivery)
+  const delivery = mode === 'delivery' && canDeliver
+  const fee = delivery ? Number(vendor.data.delivery_fee) || 0 : 0
+  const grand = cartTotal(cart) + fee
 
   async function place(e) {
     e.preventDefault()
     setErr(''); setBusy(true)
     try {
-      await api.placeOrder({ vendorId: cart.vendorId, items: cart.lines.map((l) => ({ menu_item_id: l.id, quantity: l.qty })), pickup, method, note })
+      await api.placeOrder({ vendorId: cart.vendorId, items: cart.lines.map((l) => ({ menu_item_id: l.id, quantity: l.qty })), pickup, method, note, fulfilment: delivery ? 'delivery' : 'pickup', address })
       cartClear()
       toast('Order placed. The stall will confirm it shortly.')
       navigate('/orders')
@@ -36,7 +44,8 @@ export default function CartPage() {
 
   return (
     <section className="section">
-      <h1 style={{ marginBottom: 24 }}>Your cart</h1>
+      <p className="eyebrow">Cart / <b>{cart.vendorName}</b></p>
+      <h1 style={{ marginBottom: 28 }}>Your <em>cart</em></h1>
       <div className="cart-grid">
         <div className="card">
           <h3 style={{ marginBottom: 4 }}>{cart.vendorName}</h3>
@@ -51,20 +60,25 @@ export default function CartPage() {
               <b className="price" style={{ minWidth: 80, textAlign: 'right' }}>{money(l.price * l.qty)}</b>
             </div>
           ))}
-          <div className="row between" style={{ marginTop: 16 }}><b>Total</b><b className="price" style={{ fontSize: 20 }}>{money(cartTotal(cart))}</b></div>
+          <div className="irow" style={{ marginTop: 8 }}><span className="muted">Subtotal</span><span className="num">{money(cartTotal(cart))}</span></div>
+          {delivery && <div className="irow"><span className="muted">Delivery fee</span><span className="num">{fee > 0 ? money(fee) : 'Free'}</span></div>}
+          <div className="irow total"><span>Total</span><span className="price" style={{ fontSize: 20 }}>{money(grand)}</span></div>
         </div>
 
         <form className="card form" onSubmit={place}>
-          <h3>Pickup and payment</h3>
+          <p className="eyebrow" style={{ margin: 0 }}>Checkout</p>
+          <h3>{delivery ? 'Delivery and payment' : 'Pickup and payment'}</h3>
+          {canDeliver && <div className="seg" role="group" aria-label="Pickup or delivery" style={{ alignSelf: 'flex-start' }}><button type="button" aria-pressed={mode === 'pickup'} onClick={() => setMode('pickup')}>Pickup</button><button type="button" aria-pressed={mode === 'delivery'} onClick={() => setMode('delivery')}>Delivery</button></div>}
           {!isCustomer && <div className="note"><Icon name="user" />Log in with a student account to place this order. <Link to="/login?next=/cart" className="btn btn-sm">Log in</Link></div>}
-          <Field label="Pickup time"><select className="input" value={pickup} onChange={(e) => setPickup(e.target.value)}>{slots.map((s) => <option key={s}>{s}</option>)}</select></Field>
+          {delivery && <Field label="Delivery address" hint="Kolej, block and room number, or where to meet the rider."><input className="input" required value={address} onChange={(e) => setAddress(e.target.value)} placeholder="e.g. KTDI Block B, Room 214" /></Field>}
+          <Field label={delivery ? 'Delivery time' : 'Pickup time'}><select className="input" value={pickup} onChange={(e) => setPickup(e.target.value)}>{slots.map((s) => <option key={s}>{s}</option>)}</select></Field>
           <Field label="How will you pay?">
             <select className="input" value={method} onChange={(e) => setMethod(e.target.value)}>{PAY_METHODS.map((m) => <option key={m}>{m}</option>)}</select>
           </Field>
           <p className="field-h">{method === 'Cash on pickup' ? 'Pay in cash when you collect. The stall marks it paid.' : 'The stall confirms your order first. Then pay and tap "I have paid" on My Orders. The stall marks it paid once the money arrives.'}</p>
           <Field label="Note for the stall (optional)"><textarea className="input" maxLength={300} placeholder="Less spicy, no egg…" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
           {err && <div className="note note-err" role="alert"><Icon name="alert" />{err}</div>}
-          <button className="btn btn-primary btn-block" disabled={busy || !isCustomer}>{busy ? 'Placing order…' : `Place order · ${money(cartTotal(cart))}`}</button>
+          <button className="btn btn-primary btn-block" disabled={busy || !isCustomer}>{busy ? 'Placing order…' : `Place order · ${money(grand)}`}</button>
         </form>
       </div>
     </section>

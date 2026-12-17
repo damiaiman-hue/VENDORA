@@ -17,7 +17,7 @@ export const UTM_LOCATIONS = [
   'Dewan Sultan Iskandar', 'Other (inside UTM)',
 ]
 
-export const orderNo = (o) => 'SS-' + String(o.order_no).padStart(4, '0')
+export const orderNo = (o) => 'VD-' + String(o.order_no).padStart(4, '0')
 export const timeOf = (iso) => new Date(iso).toLocaleTimeString('en-MY', { hour: 'numeric', minute: '2-digit' })
 export const dayOf = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 export const isToday = (iso) => new Date(iso).toDateString() === new Date().toDateString()
@@ -62,4 +62,20 @@ export function menuStatus(item, inventory) {
     left = Math.min(left, Math.floor(Number(inv.quantity) / Number(r.quantity)))
   }
   return { ok: true, left: left === Infinity ? null : left }
+}
+
+export const isDelivery = (o) => o.fulfilment === 'delivery'
+// Delivery orders reuse the same stages with friendlier words.
+export function statusLabel(status, delivery) {
+  if (!delivery) return status
+  return status === 'Ready for Pickup' ? 'Out for delivery' : status === 'Completed' ? 'Delivered' : status
+}
+export function nextLabel(order) {
+  const n = NEXT_STATUS[order.status]
+  if (!n) return null
+  if (isDelivery(order)) {
+    if (order.status === 'Preparing') return [n[0], 'Out for delivery']
+    if (order.status === 'Ready for Pickup') return [n[0], 'Mark delivered']
+  }
+  return n
 }

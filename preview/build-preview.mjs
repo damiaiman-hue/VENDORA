@@ -26,10 +26,10 @@ const out = await esbuild.build({
 })
 const js = out.outputFiles.find((f) => f.path.endsWith('.js')).text
 const css = out.outputFiles.find((f) => f.path.endsWith('.css')).text
-const html = `<title>StallSync</title>
-<meta name="claude:search" content="StallSync: a food ordering platform for UTM students and food vendors. Students browse stalls and order for pickup; vendors register a business and manage orders, payments, inventory, menu and sales in a dashboard. Warm cream and orange design. Preview uses browser storage.">
+const html = `<title>Vendora</title>
+<meta name="claude:search" content="Vendora: a food ordering platform for UTM students and food vendors. Students browse stalls and order for pickup; vendors register a business and manage orders, payments, inventory, menu and sales in a dashboard. Warm cream and orange design. Preview uses browser storage.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Fraunces:opsz,wght@9..144,500;9..144,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&family=Fraunces:opsz,wght@9..144,500;9..144,700&display=swap" rel="stylesheet">
 <style>${css}</style>
 <div id="root"></div>
 <script>${js.replace(/<\/script/g, '<\\/script')}</script>

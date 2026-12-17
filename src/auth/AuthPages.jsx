@@ -6,7 +6,7 @@ import { Field, Icon, ImagePicker, Spinner } from '../lib/ui.jsx'
 import { UTM_LOCATIONS } from '../lib/util.js'
 
 export function Brand({ to = '/' }) {
-  return <Link to={to} className="brand"><span className="brand-mark"><Icon name="store" /></span>StallSync</Link>
+  return <Link to={to} className="brand"><span className="brand-mark"><Icon name="store" /></span>Vendora</Link>
 }
 
 function AuthFrame({ heading, blurb, brandTo, children }) {
@@ -14,8 +14,8 @@ function AuthFrame({ heading, blurb, brandTo, children }) {
     <div className="auth">
       <aside className="auth-art">
         <Brand to={brandTo} />
-        <div><h1>{heading}</h1><p>{blurb}</p></div>
-        <p className="small" style={{ margin: 0 }}>Made for the food stalls and students of UTM.</p>
+        <div><p className="eyebrow" style={{ marginBottom: 14 }}>Vendora / <b>UTM food, ordered ahead</b></p><h1>{heading}</h1><p>{blurb}</p></div>
+        <p className="eyebrow" style={{ margin: 0 }}>Made for the food stalls and students of UTM</p>
       </aside>
       <main className="auth-main"><div className="auth-card">{children}</div></main>
     </div>
@@ -75,7 +75,7 @@ export function LoginPage({ role }) {
       <p className="muted">
         {vendor ? <>New here? <Link to="/business/register">Register your business</Link></> : <>No account yet? <Link to="/signup">Sign up</Link></>}
       </p>
-      <p className="muted small">{vendor ? <>Ordering food? <Link to="/login">Student login</Link></> : <>Run a food business? <Link to="/business/login">Business login</Link></>}</p>
+      <p className="muted small">{vendor ? 'Not a business owner? ' : 'Not a student? '}<Link to="/start">Switch role</Link></p>
     </AuthFrame>
   )
 }
@@ -125,6 +125,7 @@ export function CustomerSignup() {
             <button className="btn btn-primary btn-block" disabled={busy}>{busy ? 'Creating account…' : 'Create account'}</button>
           </form>
           <p className="muted">Already registered? <Link to="/login">Log in</Link></p>
+          <p className="muted small">Not a student? <Link to="/start">Switch role</Link></p>
         </>
       )}
     </AuthFrame>
@@ -183,9 +184,40 @@ export function VendorRegister() {
             <button className="btn btn-primary btn-block" disabled={busy}>{busy ? 'Creating your business…' : 'Register your business'}</button>
           </form>
           <p className="muted">Already registered? <Link to="/business/login">Log in</Link></p>
+          <p className="muted small">Not a business owner? <Link to="/start">Switch role</Link></p>
         </>
       )}
     </AuthFrame>
+  )
+}
+
+// First screen for anyone who is not logged in: pick a role, then log in or sign up for that role.
+export function RoleChooser() {
+  return (
+    <div className="choose">
+      <Brand to="/" />
+      <div className="choose-in">
+        <div>
+          <p className="eyebrow">Step <b>01</b> / 02 - Who is logging in?</p>
+          <h1>Welcome to <em>Vendora</em>.<br />Who are you today?</h1>
+        </div>
+        <div className="choose-cards">
+          <Link to="/login" className="rcard">
+            <span className="big">01</span>
+            <h2>I'm a student</h2>
+            <p>Browse UTM stalls, order for pickup or delivery, and track your food.</p>
+            <span className="go">Log in or sign up <Icon name="arrow" /></span>
+          </Link>
+          <Link to="/business/login" className="rcard">
+            <span className="big">02</span>
+            <h2>I run a food business</h2>
+            <p>Manage orders, payments, stock and your menu from one dashboard.</p>
+            <span className="go">Log in or register <Icon name="arrow" /></span>
+          </Link>
+        </div>
+      </div>
+      <p className="eyebrow" style={{ margin: 0 }}>Just looking? <Link to="/explore">Browse stalls without an account</Link></p>
+    </div>
   )
 }
 

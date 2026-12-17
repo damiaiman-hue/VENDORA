@@ -29,15 +29,15 @@ export default function CustomerLayout({ children }) {
             <Link to="/cart" aria-current={cur('/cart')} onClick={go}><Icon name="cart" />Cart {n > 0 && <span className="cart-badge">{n}</span>}</Link>
             {isCustomer
               ? <button className="linkish" onClick={async () => { go(); await logout(); navigate('/') }}>Log out</button>
-              : <Link to="/login" className="btn btn-primary btn-sm" onClick={go}>Login / Sign Up</Link>}
+              : <Link to="/start" className="btn btn-primary btn-sm" onClick={go}>Login / Sign Up</Link>}
           </nav>
         </div>
       </header>
       <main className="container">{children}</main>
       <footer className="container foot">
         <div className="row between">
-          <span>StallSync for UTM students.</span>
-          <Link to="/business/login">Run a food business? Business portal</Link>
+          <span>VENDORA · UTM FOOD, ORDERED AHEAD</span>
+          <Link to="/business/login">Food business? Business portal</Link>
         </div>
       </footer>
     </>

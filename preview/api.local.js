@@ -12,8 +12,8 @@ export const demoAccounts = {
   customer: [{ label: 'Demo student', email: 'student@demo.my', password: 'demo1234' }],
 }
 
-const KEY = 'stallsync.preview.v2'
-const SKEY = 'stallsync.preview.session'
+const KEY = 'vendora.preview.v3'
+const SKEY = 'vendora.preview.session'
 let db = null
 let session = null
 const listeners = new Set()
@@ -38,7 +38,7 @@ const readFile = (file) => new Promise((res, rej) => { const r = new FileReader(
 /* ---------- seed (optional demo data) ---------- */
 const VENDOR_SPECS = [
   {
-    email: 'demo@warungkakros.my', owner: 'Rosnah Ahmad', phone: '0125550111',
+    email: 'demo@warungkakros.my', owner: 'Rosnah Ahmad', phone: '0125550111', delivery: true, fee: 2,
     name: 'Warung Kak Ros', location: 'Kolej Tun Dr Ismail (KTDI)', description: 'Nasi lemak, mi goreng and kuih, cooked fresh every morning.',
     inv: [['rice', 'Beras (rice)', 'ingredient', 'kg', 11.5, 5], ['chicken', 'Ayam (chicken pieces)', 'ingredient', 'pcs', 26, 15], ['egg', 'Telur (eggs)', 'ingredient', 'pcs', 44, 20], ['sambal', 'Sambal tumis', 'ingredient', 'kg', 3.2, 1.5],
       ['santan', 'Santan (coconut milk)', 'ingredient', 'L', 6, 3], ['bilis', 'Ikan bilis', 'ingredient', 'kg', 0.4, 0.5], ['sotong', 'Sotong (squid)', 'ingredient', 'kg', 0, 1], ['mee', 'Mi kuning (noodles)', 'ingredient', 'kg', 4, 3],
@@ -51,7 +51,7 @@ const VENDOR_SPECS = [
       ['Teh Tarik', 'Drinks', 3, 'Pulled milk tea, hot or iced.', { tea: 1 }], ['Air Sirap Bandung', 'Drinks', 2.5, 'Rose syrup and milk over ice.', { sirap: .05 }], ['Air Mineral 500ml', 'Drinks', 1.5, 'Chilled mineral water.', { water: 1 }]],
   },
   {
-    email: 'demo@dapurpakdin.my', owner: 'Zainuddin Hashim', phone: '0135550222',
+    email: 'demo@dapurpakdin.my', owner: 'Zainuddin Hashim', phone: '0135550222', delivery: false, fee: 0,
     name: 'Dapur Pak Din', location: 'Fakulti Komputing', description: 'Western and grill favourites: chicken chop, burgers and pasta.',
     inv: [['chop', 'Chicken chop fillet', 'ingredient', 'pcs', 18, 8], ['patty', 'Beef patty', 'ingredient', 'pcs', 22, 10], ['bun', 'Burger buns', 'ingredient', 'pcs', 9, 12], ['fries', 'French fries', 'ingredient', 'kg', 6, 3],
       ['pasta', 'Spaghetti', 'ingredient', 'kg', 3, 1.5], ['cheese', 'Cheese slices', 'ingredient', 'pcs', 30, 15], ['pepper', 'Black pepper sauce', 'ingredient', 'L', 2.5, 1], ['bolo', 'Bolognese sauce', 'ingredient', 'L', 1.4, 1],
@@ -81,7 +81,7 @@ async function seed() {
   for (const sp of VENDOR_SPECS) {
     const oid = await addUser(sp.email, 'demo1234', 'vendor', sp.owner, sp.phone)
     const vid = uuid()
-    d.vendors.push({ id: vid, owner_id: oid, name: sp.name, description: sp.description, location: sp.location, phone: sp.phone, whatsapp: sp.phone, logo_url: null, is_open: true, created_at: new Date().toISOString() })
+    d.vendors.push({ id: vid, owner_id: oid, name: sp.name, description: sp.description, location: sp.location, phone: sp.phone, whatsapp: sp.phone, logo_url: null, is_open: true, offers_delivery: sp.delivery, delivery_fee: sp.fee, created_at: new Date().toISOString() })
     const ids = {}
     sp.inv.forEach(([k, name, kind, unit, quantity, reorder_level]) => { ids[k] = uuid(); d.inventory.push({ id: ids[k], vendor_id: vid, name, kind, unit, quantity, reorder_level, available: true }) })
     const menuIds = sp.menu.map(([name, category, price, description, recipe]) => {
@@ -110,7 +110,7 @@ async function seed() {
     const states = ['Pending', 'Pending', 'Confirmed', 'Preparing', 'Ready for Pickup', 'Completed', 'Completed', 'Cancelled']
     const nowMin = new Date().getHours() * 60 + new Date().getMinutes()
     states.forEach((st, i) => {
-      const o = rawOrder(fillers[i % fillers.length], vid, pick(), METHODS[i % 4], new Date(Date.now() - Math.min(nowMin, 12 + i * 14) * 60000).toISOString())
+      const o = rawOrder(fillers[i % fillers.length], vid, pick(), METHODS[i % 4], new Date(Date.now() - Math.min(nowMin, 12 + i * 14) * 60000).toISOString(), sp.delivery && i % 3 === 1 ? { delivery: 'Kolej Tun Dr Ismail, Block B, Room ' + (200 + i * 7), fee: sp.fee } : {})
       if (st !== 'Pending') { try { applyStatus(o, st) } catch { /* sold out in demo stock; leave as pending */ } }
       if (['Confirmed', 'Preparing', 'Ready for Pickup', 'Completed'].includes(o.status) && i % 3 !== 0) markPaid(o, o.created_at)
       if (o.status === 'Pending' && i === 0) o.payment_claimed = o.payment_method !== 'Cash on pickup'
@@ -124,14 +124,15 @@ function orderable(m) {
   if (!m.available) return false
   return !db.recipes.filter((r) => r.menu_item_id === m.id).some((r) => { const i = db.inventory.find((x) => x.id === r.inventory_item_id); return !i || !i.available || Number(i.quantity) < Number(r.quantity) })
 }
-function rawOrder(customerId, vendorId, lines, method, created_at) {
+function rawOrder(customerId, vendorId, lines, method, created_at, opts = {}) {
   const p = db.profiles.find((x) => x.id === customerId)
-  const o = { id: uuid(), order_no: ++db.seq, vendor_id: vendorId, customer_id: customerId, customer_name: p.full_name, customer_phone: p.phone, customer_whatsapp: p.whatsapp, status: 'Pending', pickup_time: 'Today, ' + new Date(new Date(created_at).getTime() + 30 * 60000).toLocaleTimeString('en-MY', { hour: 'numeric', minute: '2-digit' }), payment_method: method, payment_status: 'unpaid', payment_claimed: false, payment_ref: null, paid_at: null, note: '', total: 0, stock_deducted: null, created_at }
+  const o = { id: uuid(), order_no: ++db.seq, vendor_id: vendorId, customer_id: customerId, customer_name: p.full_name, customer_phone: p.phone, customer_whatsapp: p.whatsapp, status: 'Pending', pickup_time: 'Today, ' + new Date(new Date(created_at).getTime() + 30 * 60000).toLocaleTimeString('en-MY', { hour: 'numeric', minute: '2-digit' }), payment_method: method, payment_status: 'unpaid', payment_claimed: false, payment_ref: null, paid_at: null, note: '', fulfilment: opts.delivery ? 'delivery' : 'pickup', delivery_address: opts.delivery || '', delivery_fee: opts.delivery ? opts.fee || 0 : 0, total: 0, stock_deducted: null, created_at }
   lines.forEach((l) => {
     const m = db.menu.find((x) => x.id === l.id)
     db.items.push({ id: uuid(), order_id: o.id, menu_item_id: m.id, name: m.name, price: m.price, quantity: l.quantity })
     o.total = +(o.total + m.price * l.quantity).toFixed(2)
   })
+  o.total = +(o.total + o.delivery_fee).toFixed(2)
   db.orders.push(o)
   return o
 }
@@ -239,7 +240,7 @@ export async function listMenuPublic(vendorId) {
 /* ---------- vendor ---------- */
 export async function updateVendor(patch) {
   const v = await vendorCtx()
-  ;['name', 'description', 'location', 'phone', 'whatsapp', 'logo_url', 'is_open'].forEach((k) => { if (k in patch) v[k] = patch[k] })
+  ;['name', 'description', 'location', 'phone', 'whatsapp', 'logo_url', 'is_open', 'offers_delivery', 'delivery_fee'].forEach((k) => { if (k in patch) v[k] = patch[k] })
   persist()
 }
 export async function listMenuMine() {
@@ -293,7 +294,7 @@ export async function markRefunded(id) {
 }
 
 /* ---------- customer ---------- */
-export async function placeOrder({ vendorId, items, pickup, method, note }) {
+export async function placeOrder({ vendorId, items, pickup, method, note, fulfilment = 'pickup', address = '' }) {
   await ready
   const p = myProfile()
   if (!p) throw new Error('Please log in first')
@@ -303,7 +304,11 @@ export async function placeOrder({ vendorId, items, pickup, method, note }) {
   if (!v.is_open) throw new Error(`${v.name} is not taking orders right now`)
   if (!items?.length) throw new Error('Your cart is empty')
   if (!METHODS.includes(method)) throw new Error('Choose a payment method')
-  if (!pickup) throw new Error('Choose a pickup time')
+  if (!pickup) throw new Error('Choose a pickup or delivery time')
+  if (fulfilment === 'delivery') {
+    if (!v.offers_delivery) throw new Error(`${v.name} does not offer delivery`)
+    if (!address.trim()) throw new Error('Enter a delivery address')
+  }
   const lines = items.map((it) => {
     const m = db.menu.find((x) => x.id === it.menu_item_id && x.vendor_id === vendorId)
     if (!m) throw new Error('An item is no longer on the menu')
@@ -311,7 +316,7 @@ export async function placeOrder({ vendorId, items, pickup, method, note }) {
     if (!(it.quantity >= 1 && it.quantity <= 20)) throw new Error('Invalid quantity')
     return { id: m.id, quantity: it.quantity }
   })
-  const o = rawOrder(session, vendorId, lines, method, new Date().toISOString())
+  const o = rawOrder(session, vendorId, lines, method, new Date().toISOString(), fulfilment === 'delivery' ? { delivery: address.trim().slice(0, 200), fee: Number(v.delivery_fee) || 0 } : {})
   o.pickup_time = pickup; o.note = (note || '').slice(0, 300)
   return save(o.id)
 }

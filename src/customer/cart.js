@@ -1,7 +1,7 @@
 // The cart is a temporary, per-browser basket (one business at a time). Orders themselves are saved in the database.
 import { useSyncExternalStore } from 'react'
 
-const KEY = 'stallsync.cart'
+const KEY = 'vendora.cart'
 let cart = { vendorId: null, vendorName: '', lines: [] }
 try { cart = JSON.parse(localStorage.getItem(KEY)) || cart } catch { /* no storage */ }
 const subs = new Set()

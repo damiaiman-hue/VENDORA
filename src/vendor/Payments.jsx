@@ -23,7 +23,7 @@ export default function VendorPayments() {
   const rows = tab === 'unpaid' ? unpaid : tab === 'paid' ? paid : []
   return (
     <div className="stack">
-      <div className="vhead"><div><h1>Payments</h1><p>An order is only marked paid after you confirm the money arrived.</p></div></div>
+      <div className="vhead"><div><p className="eyebrow">NO. 03 · <b>PAYMENTS</b></p><h1>Payments</h1><p className="sub">An order is only marked paid after you confirm the money arrived.</p></div></div>
       <div className="stats">
         <div className="stat"><span>Total collected</span><b className="num">{money(sum(paid))}</b><small>{paid.length} confirmed</small></div>
         <div className={'stat' + (unpaid.length ? ' warn' : '')}><span>Outstanding</span><b className="num">{money(sum(unpaid))}</b><small>{unpaid.length} unpaid orders</small></div>

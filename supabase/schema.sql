@@ -1,4 +1,4 @@
--- StallSync database schema. Run this whole file once in Supabase: SQL Editor > New query > paste > Run.
+-- Vendora database schema. Run this whole file once in Supabase: SQL Editor > New query > paste > Run.
 -- It creates the tables, row level security (RLS) policies, ordering functions and the image bucket.
 
 create extension if not exists pgcrypto;
@@ -23,6 +23,8 @@ create table if not exists public.vendors (
   whatsapp text not null default '',
   logo_url text,
   is_open boolean not null default true,
+  offers_delivery boolean not null default false,
+  delivery_fee numeric(6,2) not null default 0 check (delivery_fee >= 0),
   created_at timestamptz not null default now()
 );
 
@@ -76,6 +78,9 @@ create table if not exists public.orders (
   payment_ref text,
   paid_at timestamptz,
   note text not null default '',
+  fulfilment text not null default 'pickup' check (fulfilment in ('pickup','delivery')),
+  delivery_address text not null default '',
+  delivery_fee numeric(6,2) not null default 0,
   total numeric(10,2) not null default 0,
   stock_deducted jsonb,                              -- inventory taken for this order (null = not yet deducted)
   created_at timestamptz not null default now()
@@ -100,6 +105,13 @@ create table if not exists public.payment_events (
   reference text,
   created_at timestamptz not null default now()
 );
+
+-- Upgrading a database created before delivery existed? These lines add the new columns safely.
+alter table public.vendors add column if not exists offers_delivery boolean not null default false;
+alter table public.vendors add column if not exists delivery_fee numeric(6,2) not null default 0;
+alter table public.orders add column if not exists fulfilment text not null default 'pickup';
+alter table public.orders add column if not exists delivery_address text not null default '';
+alter table public.orders add column if not exists delivery_fee numeric(6,2) not null default 0;
 
 create index if not exists idx_orders_vendor on public.orders(vendor_id, created_at desc);
 create index if not exists idx_orders_customer on public.orders(customer_id, created_at desc);
@@ -211,7 +223,8 @@ create policy "payment events read" on public.payment_events for select to authe
 
 -- ============ ORDER FUNCTIONS ============
 -- Student places an order. Prices and availability are read from the database, never trusted from the browser.
-create or replace function public.place_order(p_vendor uuid, p_items jsonb, p_pickup text, p_method text, p_note text default '')
+drop function if exists public.place_order(uuid, jsonb, text, text, text);
+create or replace function public.place_order(p_vendor uuid, p_items jsonb, p_pickup text, p_method text, p_note text default '', p_fulfilment text default 'pickup', p_address text default '')
 returns uuid language plpgsql security definer set search_path = public as $$
 declare
   uid uuid := auth.uid();
@@ -227,10 +240,17 @@ begin
   if not v.is_open then raise exception '% is not taking orders right now', v.name; end if;
   if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then raise exception 'Your cart is empty'; end if;
   if p_method not in ('DuitNow QR','Online Banking (FPX)','Touch ''n Go eWallet','Cash on pickup') then raise exception 'Choose a payment method'; end if;
-  if coalesce(trim(p_pickup),'') = '' then raise exception 'Choose a pickup time'; end if;
+  if coalesce(trim(p_pickup),'') = '' then raise exception 'Choose a pickup or delivery time'; end if;
+  if p_fulfilment not in ('pickup','delivery') then raise exception 'Choose pickup or delivery'; end if;
+  if p_fulfilment = 'delivery' then
+    if not v.offers_delivery then raise exception '% does not offer delivery', v.name; end if;
+    if coalesce(trim(p_address),'') = '' then raise exception 'Enter a delivery address'; end if;
+  end if;
 
-  insert into public.orders (vendor_id, customer_id, customer_name, customer_phone, customer_whatsapp, pickup_time, payment_method, note)
-  values (p_vendor, uid, prof.full_name, prof.phone, prof.whatsapp, p_pickup, p_method, left(coalesce(p_note,''), 300))
+  insert into public.orders (vendor_id, customer_id, customer_name, customer_phone, customer_whatsapp, pickup_time, payment_method, note, fulfilment, delivery_address, delivery_fee)
+  values (p_vendor, uid, prof.full_name, prof.phone, prof.whatsapp, p_pickup, p_method, left(coalesce(p_note,''), 300), p_fulfilment,
+          case when p_fulfilment = 'delivery' then left(trim(p_address), 200) else '' end,
+          case when p_fulfilment = 'delivery' then v.delivery_fee else 0 end)
   returning id into oid;
 
   for it in select * from jsonb_array_elements(p_items) loop
@@ -243,7 +263,7 @@ begin
     tot := tot + mp.price * qty;
   end loop;
 
-  update public.orders set total = tot where id = oid;
+  update public.orders set total = tot + case when p_fulfilment = 'delivery' then v.delivery_fee else 0 end where id = oid;
   return oid;
 end $$;
 
@@ -321,13 +341,13 @@ begin
   if not found then raise exception 'Only orders the vendor has not confirmed yet can be cancelled'; end if;
 end $$;
 
-revoke all on function public.place_order(uuid, jsonb, text, text, text) from public, anon;
+revoke all on function public.place_order(uuid, jsonb, text, text, text, text, text) from public, anon;
 revoke all on function public.set_order_status(uuid, text) from public, anon;
 revoke all on function public.confirm_payment(uuid, text, text) from public, anon;
 revoke all on function public.mark_refunded(uuid) from public, anon;
 revoke all on function public.claim_payment(uuid, text) from public, anon;
 revoke all on function public.cancel_my_order(uuid) from public, anon;
-grant execute on function public.place_order(uuid, jsonb, text, text, text) to authenticated;
+grant execute on function public.place_order(uuid, jsonb, text, text, text, text, text) to authenticated;
 grant execute on function public.set_order_status(uuid, text) to authenticated;
 grant execute on function public.confirm_payment(uuid, text, text) to authenticated;
 grant execute on function public.mark_refunded(uuid) to authenticated;

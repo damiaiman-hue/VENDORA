@@ -22,7 +22,8 @@ export default function AccountPage() {
   }
   return (
     <section className="section" style={{ maxWidth: 520 }}>
-      <h1 style={{ marginBottom: 24 }}>My account</h1>
+      <p className="eyebrow">Account / <b>Profile</b></p>
+      <h1 style={{ marginBottom: 28 }}>My <em>account</em></h1>
       <form className="card form" onSubmit={save}>
         <Field label="Email"><input className="input" value={user.email} disabled /></Field>
         <Field label="Full name"><input className="input" required value={form.full_name} onChange={set('full_name')} /></Field>

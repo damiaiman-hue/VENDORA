@@ -59,16 +59,20 @@ export default function VendorMenu() {
   const toast = useToast()
   const [modal, setModal] = useState(null)
   const [del, setDel] = useState(null)
+  const [q, setQ] = useState('')
+  const needle = q.trim().toLowerCase()
+  const shown = needle ? menu.filter((m) => `${m.name} ${m.category}`.toLowerCase().includes(needle)) : menu
   const run = async (fn, msg) => { try { await fn(); if (msg) toast(msg); reload() } catch (e) { toast(e.message, 'err') } }
   return (
     <div className="stack">
       <div className="vhead">
-        <div><h1>Menu management</h1><p>What students see when they open your shop. Items sell out automatically when linked stock runs out.</p></div>
+        <div><p className="eyebrow">NO. 05 · <b>MENU MANAGEMENT</b></p><h1>Menu management</h1><p className="sub">What students see when they open your shop. Items sell out automatically when linked stock runs out.</p></div>
         <button className="btn btn-primary" onClick={() => setModal('new')}><Icon name="plus" size={16} />Add menu item</button>
       </div>
-      {loading ? <Spinner /> : menu.length === 0 ? <div className="card"><Empty title="Your menu is empty">Add your first dish so students can order it.</Empty></div> : (
+      {menu.length > 0 && <label className="searchbox"><Icon name="search" size={16} /><input className="input" type="search" placeholder="Search menu by name or category" aria-label="Search menu" value={q} onChange={(e) => setQ(e.target.value)} /></label>}
+      {loading ? <Spinner /> : menu.length === 0 ? <div className="card"><Empty title="Your menu is empty">Add your first dish so students can order it.</Empty></div> : shown.length === 0 ? <div className="card"><Empty title="No matches">Nothing on your menu matches "{q}".</Empty></div> : (
         <div className="mgrid">
-          {menu.map((m) => {
+          {shown.map((m) => {
             const s = menuStatus(m, inventory)
             return (
               <article className="mcard" key={m.id}>

@@ -1,4 +1,4 @@
-# StallSync
+# Vendora
 
 A food ordering platform for UTM. Two connected sides share one Supabase database:
 

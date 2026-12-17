@@ -43,7 +43,7 @@ export default function VendorReports() {
 
   return (
     <div className="stack" style={{ gap: 24 }}>
-      <div className="vhead"><div><h1>Sales reports</h1><p>Based on the orders students have placed with you.</p></div>
+      <div className="vhead"><div><p className="eyebrow">NO. 06 · <b>SALES REPORTS</b></p><h1>Sales reports</h1><p className="sub">Based on the orders students have placed with you.</p></div>
         <div className="tabs" role="group" aria-label="Period" style={{ border: 0 }}>{PERIODS.map(([k, l]) => <button key={k} aria-pressed={period === k} onClick={() => setPeriod(k)}>{l}</button>)}</div></div>
       <div className="stats">
         <div className="stat"><span>Total revenue</span><b className="num">{money(revenue)}</b><small>Not counting cancelled orders</small></div>

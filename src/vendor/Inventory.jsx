@@ -37,8 +37,11 @@ export default function VendorInventory() {
   const toast = useToast()
   const [modal, setModal] = useState(null)
   const [filter, setFilter] = useState('all')
+  const [q, setQ] = useState('')
   const low = inventory.filter((i) => stockState(i) !== 'ok')
-  const shown = filter === 'all' ? inventory : filter === 'alerts' ? low : inventory.filter((i) => i.kind === filter)
+  const byTab = filter === 'all' ? inventory : filter === 'alerts' ? low : inventory.filter((i) => i.kind === filter)
+  const needle = q.trim().toLowerCase()
+  const shown = needle ? byTab.filter((i) => i.name.toLowerCase().includes(needle)) : byTab
 
   const run = async (fn, msg) => { try { await fn(); if (msg) toast(msg); reload() } catch (e) { toast(e.message, 'err') } }
   const bump = (i, d) => {
@@ -48,15 +51,16 @@ export default function VendorInventory() {
   return (
     <div className="stack">
       <div className="vhead">
-        <div><h1>Inventory</h1><p>Stock is deducted when you confirm an order, and returned if you cancel it.</p></div>
+        <div><p className="eyebrow">NO. 04 · <b>INVENTORY</b></p><h1>Inventory</h1><p className="sub">Stock is deducted when you confirm an order, and returned if you cancel it.</p></div>
         <button className="btn btn-primary" onClick={() => setModal('new')}><Icon name="plus" size={16} />Add item</button>
       </div>
       {low.length > 0 && <div className="note"><Icon name="alert" /><span><b>{low.length} item{low.length > 1 ? 's' : ''} need restocking:</b> {low.map((i) => i.name).join(', ')}.</span></div>}
+      <label className="searchbox"><Icon name="search" size={16} /><input className="input" type="search" placeholder="Search inventory" aria-label="Search inventory" value={q} onChange={(e) => setQ(e.target.value)} /></label>
       <div className="tabs" role="group" aria-label="Filter">
         {[['all', 'All'], ['alerts', 'Alerts'], ['ingredient', 'Ingredients'], ['ready', 'Ready-made']].map(([k, l]) => <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>)}
       </div>
       <div className="card card-flush table-wrap">
-        {loading ? <Spinner /> : shown.length === 0 ? <Empty title="Nothing here">{inventory.length ? 'No items match this filter.' : 'Add your first ingredient to start tracking stock.'}</Empty> : (
+        {loading ? <Spinner /> : shown.length === 0 ? <Empty title="Nothing here">{inventory.length ? 'No items match your search or filter.' : 'Add your first ingredient to start tracking stock.'}</Empty> : (
           <table><thead><tr><th>Item</th><th>Stock</th><th>Update</th><th>Status</th><th>Available</th><th /></tr></thead><tbody>
             {shown.map((i) => {
               const s = stockState(i)

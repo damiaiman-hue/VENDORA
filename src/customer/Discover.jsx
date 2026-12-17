@@ -14,7 +14,7 @@ function VendorCard({ v }) {
         <h3>{v.name}</h3>
         <p className="row" style={{ gap: 6, margin: '2px 0 8px' }}><Icon name="pin" size={14} />{v.location || 'UTM'}</p>
         <p style={{ marginBottom: 10 }}>{v.description}</p>
-        {v.is_open ? <Pill tone="green">Open for orders</Pill> : <Pill>Closed right now</Pill>}
+        <div className="row" style={{ gap: 6 }}>{v.is_open ? <Pill tone="green">Open</Pill> : <Pill>Closed</Pill>}<Pill tone="orange">Pickup</Pill>{v.offers_delivery && <Pill tone="orange">Delivery</Pill>}</div>
       </div>
     </Link>
   )
@@ -27,25 +27,26 @@ export function HomePage() {
   return (
     <>
       <section className="hero">
-        <h1>Order from your favourite UTM stalls.</h1>
-        <p>Browse menus, pick a pickup time and collect your food without the queue.</p>
+        <p className="eyebrow">Vendora / <b>UTM food, ordered ahead</b></p>
+        <h1>Order from your favourite <em>UTM stalls</em>.</h1>
+        <p className="lead">Browse menus, choose pickup or delivery, and skip the queue.</p>
         <form className="searchbar" onSubmit={(e) => { e.preventDefault(); navigate('/explore?q=' + encodeURIComponent(q)) }}>
           <input className="input" aria-label="Search stalls" placeholder="Search a stall or a dish, e.g. nasi lemak" value={q} onChange={(e) => setQ(e.target.value)} />
           <button className="btn btn-primary"><Icon name="search" />Search</button>
         </form>
       </section>
       <section className="section">
-        <div className="row between" style={{ marginBottom: 16 }}><h2>Stalls on StallSync</h2><Link to="/explore">See all</Link></div>
+        <div className="row between" style={{ marginBottom: 16 }}><div><p className="eyebrow">Directory</p><h2>Stalls on Vendora</h2></div><Link to="/explore">See all</Link></div>
         {loading ? <Spinner /> : error ? <ErrorNote onRetry={reload}>{error}</ErrorNote>
           : data.length === 0 ? <Empty title="No stalls yet">Food businesses appear here as soon as they register.</Empty>
           : <div className="vgrid">{data.slice(0, 6).map((v) => <VendorCard key={v.id} v={v} />)}</div>}
       </section>
       <section className="section">
-        <h2 style={{ marginBottom: 16 }}>How it works</h2>
+        <p className="eyebrow">How it works</p><h2 style={{ marginBottom: 16 }}>Three steps to lunch</h2>
         <div className="steps">
-          <div className="step"><b>1. Choose</b><p className="muted">Find a stall and add dishes to your cart.</p></div>
-          <div className="step"><b>2. Order</b><p className="muted">Pick a pickup time and place your order.</p></div>
-          <div className="step"><b>3. Collect</b><p className="muted">Track it live, then pick it up when it is ready.</p></div>
+          <div className="step"><b>STEP 01</b><h3>Choose</h3><p className="muted">Find a stall and add dishes to your cart.</p></div>
+          <div className="step"><b>STEP 02</b><h3>Order</h3><p className="muted">Pick pickup or delivery, set a time and place your order.</p></div>
+          <div className="step"><b>STEP 03</b><h3>Enjoy</h3><p className="muted">Track it live, then collect it or wait for it at your door.</p></div>
         </div>
       </section>
     </>
@@ -63,7 +64,8 @@ export function ExplorePage() {
   }, [data, q, loc])
   return (
     <section className="section">
-      <h1 style={{ marginBottom: 20 }}>Explore vendors</h1>
+      <p className="eyebrow">Directory / <b>All stalls</b></p>
+      <h1 style={{ marginBottom: 24 }}>Explore <em>vendors</em></h1>
       <div className="row" style={{ marginBottom: 24 }}>
         <input className="input" style={{ maxWidth: 380 }} aria-label="Search" placeholder="Search by stall name or food" value={q} onChange={(e) => setQ(e.target.value)} />
         <select className="input" style={{ maxWidth: 280 }} aria-label="Location" value={loc} onChange={(e) => setLoc(e.target.value)}>
@@ -108,7 +110,7 @@ export function ShopPage({ id }) {
           <p className="muted row" style={{ gap: 6, marginTop: 4 }}><Icon name="pin" size={15} />{v.location || 'UTM'}</p>
           <p style={{ marginTop: 8, maxWidth: '60ch' }}>{v.description}</p>
         </div>
-        {v.is_open ? <Pill tone="green">Open for orders</Pill> : <Pill>Closed right now</Pill>}
+        <div className="row" style={{ gap: 6 }}>{v.is_open ? <Pill tone="green">Open for orders</Pill> : <Pill>Closed right now</Pill>}<Pill tone="orange">Pickup</Pill>{v.offers_delivery && <Pill tone="orange">Delivery {Number(v.delivery_fee) > 0 ? money(v.delivery_fee) : 'free'}</Pill>}</div>
       </div>
       {!v.is_open && <div className="note"><Icon name="clock" />This stall is not taking orders at the moment. You can still look at the menu.</div>}
       {menu.loading ? <Spinner /> : menu.error ? <ErrorNote onRetry={menu.reload}>{menu.error}</ErrorNote>
