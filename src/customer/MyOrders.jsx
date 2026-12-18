@@ -3,6 +3,7 @@ import * as api from '../lib/api.js'
 import { useAuth } from '../lib/auth.jsx'
 import { useLoad } from '../lib/hooks.js'
 import { Link } from '../lib/router.jsx'
+import PayInfo from '../lib/PayInfo.jsx'
 import { Empty, ErrorNote, Icon, Modal, PayPill, Pill, Spinner, StatusPill, useToast } from '../lib/ui.jsx'
 import { dayOf, isDelivery, money, orderNo, timeOf, waLink } from '../lib/util.js'
 
@@ -48,6 +49,7 @@ function OrderCard({ o, reload }) {
         <Modal title="Tell the stall you have paid" onClose={() => setPaying(false)}
           footer={<><button className="btn" onClick={() => setPaying(false)}>Back</button><button className="btn btn-primary" disabled={busy} onClick={() => run(() => api.claimPayment(o.id, ref), 'Sent. The stall will confirm your payment.')}>Send to stall</button></>}>
           <p>Pay {money(o.total)} to {o.vendors?.name} using {o.payment_method}. This does not mark the order as paid. The stall does that after checking the money arrived.</p>
+          <PayInfo vendor={o.vendors} method={o.payment_method} delivery={isDelivery(o)} />
           <label className="field"><span className="field-l">Reference number (optional)</span><input className="input" value={ref} onChange={(e) => setRef(e.target.value)} /></label>
         </Modal>
       )}

@@ -22,7 +22,7 @@ export default function CustomerLayout({ children }) {
           <Brand to="/" />
           <button className="btn btn-icon nav-toggle" onClick={() => setOpen(!open)} aria-label="Menu" aria-expanded={open}><Icon name="ham" /></button>
           <nav className={'site-links' + (open ? ' open' : '')} aria-label="Main">
-            <Link to="/" aria-current={path === '/' ? 'page' : undefined} onClick={go}>Home</Link>
+            <Link to="/home" aria-current={path === '/' || path === '/home' ? 'page' : undefined} onClick={go}>Home</Link>
             <Link to="/explore" aria-current={cur('/explore') || cur('/shop')} onClick={go}>Explore Vendors</Link>
             <Link to="/orders" aria-current={cur('/orders')} onClick={go}>My Orders</Link>
             <Link to="/account" aria-current={cur('/account')} onClick={go}>My Account</Link>

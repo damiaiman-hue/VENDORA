@@ -1,8 +1,8 @@
 import * as api from './lib/api.js'
-import { AuthProvider } from './lib/auth.jsx'
-import { Router, matchPath, useRouter } from './lib/router.jsx'
+import { AuthProvider, useAuth } from './lib/auth.jsx'
+import { Redirect, Router, matchPath, useRouter } from './lib/router.jsx'
 import { ToastProvider } from './lib/ui.jsx'
-import { CustomerSignup, LoginPage, RoleChooser } from './auth/AuthPages.jsx'
+import { CustomerSignup, FullPageLoading, LoginPage, RoleChooser } from './auth/AuthPages.jsx'
 import CustomerLayout from './customer/Layout.jsx'
 import { ExplorePage, HomePage, ShopPage } from './customer/Discover.jsx'
 import CartPage from './customer/Cart.jsx'
@@ -11,7 +11,10 @@ import AccountPage from './customer/Account.jsx'
 import VendorPortal from './vendor/VendorPortal.jsx'
 
 function CustomerSite({ path }) {
-  if (path === '/start') return <RoleChooser />
+  const { user, profile, loading } = useAuth()
+  if (loading) return <FullPageLoading />
+  if (path === '/start' || (path === '/' && !user)) return <RoleChooser />
+  if (path === '/' && profile?.role === 'vendor') return <Redirect to="/business" />
   if (path === '/login') return <LoginPage role="customer" />
   if (path === '/signup') return <CustomerSignup />
   const shop = matchPath('/shop/:id', path)

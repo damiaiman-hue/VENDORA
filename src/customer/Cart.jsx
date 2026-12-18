@@ -4,7 +4,8 @@ import { useAuth } from '../lib/auth.jsx'
 import { Link, useRouter } from '../lib/router.jsx'
 import { useLoad } from '../lib/hooks.js'
 import { Empty, Field, Icon, useToast } from '../lib/ui.jsx'
-import { money, pickupSlots, PAY_METHODS } from '../lib/util.js'
+import PayInfo from '../lib/PayInfo.jsx'
+import { money, payConfigured, pickupSlots, PAY_METHODS } from '../lib/util.js'
 import { cartAdd, cartClear, cartSetQty, cartTotal, useCart } from './cart.js'
 
 export default function CartPage() {
@@ -30,12 +31,14 @@ export default function CartPage() {
   const delivery = mode === 'delivery' && canDeliver
   const fee = delivery ? Number(vendor.data.delivery_fee) || 0 : 0
   const grand = cartTotal(cart) + fee
+  const methods = PAY_METHODS.filter((m) => payConfigured(vendor.data, m))
+  const chosen = methods.includes(method) ? method : methods[0]
 
   async function place(e) {
     e.preventDefault()
     setErr(''); setBusy(true)
     try {
-      await api.placeOrder({ vendorId: cart.vendorId, items: cart.lines.map((l) => ({ menu_item_id: l.id, quantity: l.qty })), pickup, method, note, fulfilment: delivery ? 'delivery' : 'pickup', address })
+      await api.placeOrder({ vendorId: cart.vendorId, items: cart.lines.map((l) => ({ menu_item_id: l.id, quantity: l.qty })), pickup, method: chosen, note, fulfilment: delivery ? 'delivery' : 'pickup', address })
       cartClear()
       toast('Order placed. The stall will confirm it shortly.')
       navigate('/orders')
@@ -73,9 +76,9 @@ export default function CartPage() {
           {delivery && <Field label="Delivery address" hint="Kolej, block and room number, or where to meet the rider."><input className="input" required value={address} onChange={(e) => setAddress(e.target.value)} placeholder="e.g. KTDI Block B, Room 214" /></Field>}
           <Field label={delivery ? 'Delivery time' : 'Pickup time'}><select className="input" value={pickup} onChange={(e) => setPickup(e.target.value)}>{slots.map((s) => <option key={s}>{s}</option>)}</select></Field>
           <Field label="How will you pay?">
-            <select className="input" value={method} onChange={(e) => setMethod(e.target.value)}>{PAY_METHODS.map((m) => <option key={m}>{m}</option>)}</select>
+            <select className="input" value={method} onChange={(e) => setMethod(e.target.value)}>{methods.map((m) => <option key={m}>{m}</option>)}</select>
           </Field>
-          <p className="field-h">{method === 'Cash on pickup' ? 'Pay in cash when you collect. The stall marks it paid.' : 'The stall confirms your order first. Then pay and tap "I have paid" on My Orders. The stall marks it paid once the money arrives.'}</p>
+          <PayInfo vendor={vendor.data} method={chosen} delivery={delivery} />
           <Field label="Note for the stall (optional)"><textarea className="input" maxLength={300} placeholder="Less spicy, no egg…" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
           {err && <div className="note note-err" role="alert"><Icon name="alert" />{err}</div>}
           <button className="btn btn-primary btn-block" disabled={busy || !isCustomer}>{busy ? 'Placing order…' : `Place order · ${money(grand)}`}</button>

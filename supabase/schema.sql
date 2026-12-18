@@ -24,6 +24,7 @@ create table if not exists public.vendors (
   logo_url text,
   is_open boolean not null default true,
   offers_delivery boolean not null default false,
+  payment_options jsonb not null default '{}'::jsonb,
   delivery_fee numeric(6,2) not null default 0 check (delivery_fee >= 0),
   created_at timestamptz not null default now()
 );
@@ -108,6 +109,7 @@ create table if not exists public.payment_events (
 
 -- Upgrading a database created before delivery existed? These lines add the new columns safely.
 alter table public.vendors add column if not exists offers_delivery boolean not null default false;
+alter table public.vendors add column if not exists payment_options jsonb not null default '{}'::jsonb;
 alter table public.vendors add column if not exists delivery_fee numeric(6,2) not null default 0;
 alter table public.orders add column if not exists fulfilment text not null default 'pickup';
 alter table public.orders add column if not exists delivery_address text not null default '';

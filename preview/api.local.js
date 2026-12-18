@@ -12,7 +12,25 @@ export const demoAccounts = {
   customer: [{ label: 'Demo student', email: 'student@demo.my', password: 'demo1234' }],
 }
 
-const KEY = 'vendora.preview.v3'
+// Placeholder QR drawn as an image so the demo shows the flow. Real vendors upload their own.
+function sampleQr(name) {
+  let cells = ''
+  let s = 7
+  for (let y = 0; y < 21; y++) for (let x = 0; x < 21; x++) {
+    const finder = (x < 7 && y < 7) || (x > 13 && y < 7) || (x < 7 && y > 13)
+    s = (s * 9301 + 49297) % 233280
+    if (!finder && s / 233280 > 0.5) cells += `<rect x="${x}" y="${y}" width="1" height="1"/>`
+  }
+  const f = (x, y) => `<path d="M${x} ${y}h7v7h-7z" fill="none" stroke="#000" stroke-width="1" transform="translate(.5 .5) scale(.857)"/><rect x="${x + 2}" y="${y + 2}" width="3" height="3"/>`
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 25 25"><rect x="-2" y="-2" width="25" height="25" fill="#fff"/><g fill="#000">${cells}${f(0, 0)}${f(14, 0)}${f(0, 14)}</g></svg>`
+  const qr = 'data:image/svg+xml;utf8,' + encodeURIComponent(svg)
+  return {
+    'DuitNow QR': { qr_url: qr, account_name: name, bank: 'Maybank', account_no: '5123 4567 8901' },
+    "Touch 'n Go eWallet": { qr_url: qr, account_name: name, account_no: '012 555 0111' },
+    'Online Banking (FPX)': { bank: 'Maybank', account_name: name, account_no: '5123 4567 8901' },
+  }
+}
+const KEY = 'vendora.preview.v4'
 const SKEY = 'vendora.preview.session'
 let db = null
 let session = null
@@ -81,7 +99,7 @@ async function seed() {
   for (const sp of VENDOR_SPECS) {
     const oid = await addUser(sp.email, 'demo1234', 'vendor', sp.owner, sp.phone)
     const vid = uuid()
-    d.vendors.push({ id: vid, owner_id: oid, name: sp.name, description: sp.description, location: sp.location, phone: sp.phone, whatsapp: sp.phone, logo_url: null, is_open: true, offers_delivery: sp.delivery, delivery_fee: sp.fee, created_at: new Date().toISOString() })
+    d.vendors.push({ id: vid, owner_id: oid, name: sp.name, description: sp.description, location: sp.location, phone: sp.phone, whatsapp: sp.phone, logo_url: null, is_open: true, offers_delivery: sp.delivery, delivery_fee: sp.fee, payment_options: sp.delivery ? sampleQr(sp.name) : {}, created_at: new Date().toISOString() })
     const ids = {}
     sp.inv.forEach(([k, name, kind, unit, quantity, reorder_level]) => { ids[k] = uuid(); d.inventory.push({ id: ids[k], vendor_id: vid, name, kind, unit, quantity, reorder_level, available: true }) })
     const menuIds = sp.menu.map(([name, category, price, description, recipe]) => {
@@ -191,7 +209,7 @@ async function createAccount(email, password, role, full_name, phone, whatsapp) 
 export async function signUpVendor(f) {
   const id = await createAccount(f.email, f.password, 'vendor', f.ownerName, f.phone, f.whatsapp)
   const logo_url = f.logoFile ? await readFile(f.logoFile) : null
-  db.vendors.push({ id: uuid(), owner_id: id, name: f.businessName, description: f.description, location: f.location, phone: f.phone, whatsapp: f.whatsapp, logo_url, is_open: true, created_at: new Date().toISOString() })
+  db.vendors.push({ id: uuid(), owner_id: id, name: f.businessName, description: f.description, location: f.location, phone: f.phone, whatsapp: f.whatsapp, logo_url, is_open: true, payment_options: {}, created_at: new Date().toISOString() })
   persist(); setSession(id)
   return { needsConfirmation: false }
 }
@@ -240,7 +258,7 @@ export async function listMenuPublic(vendorId) {
 /* ---------- vendor ---------- */
 export async function updateVendor(patch) {
   const v = await vendorCtx()
-  ;['name', 'description', 'location', 'phone', 'whatsapp', 'logo_url', 'is_open', 'offers_delivery', 'delivery_fee'].forEach((k) => { if (k in patch) v[k] = patch[k] })
+  ;['name', 'description', 'location', 'phone', 'whatsapp', 'logo_url', 'is_open', 'offers_delivery', 'delivery_fee', 'payment_options'].forEach((k) => { if (k in patch) v[k] = patch[k] })
   persist()
 }
 export async function listMenuMine() {
@@ -325,7 +343,7 @@ export async function listMyOrders() {
   if (!session) throw new Error('Please log in first')
   return db.orders.filter((o) => o.customer_id === session).sort((a, b) => b.created_at.localeCompare(a.created_at)).map((o) => {
     const v = db.vendors.find((x) => x.id === o.vendor_id)
-    return { ...withItems(o), vendors: { name: v.name, location: v.location, whatsapp: v.whatsapp, phone: v.phone } }
+    return { ...withItems(o), vendors: { name: v.name, location: v.location, whatsapp: v.whatsapp, phone: v.phone, payment_options: v.payment_options || {} } }
   })
 }
 export async function claimPayment(id, ref) {

@@ -65,3 +65,11 @@ NODE_PATH=/path/to/node_modules node preview/build-preview.mjs
 - Payments are tracked, not processed. Vendors confirm money received in their own bank or wallet app.
 - WhatsApp buttons open `wa.me` links with a prepared message; the vendor presses send.
 - Orders refresh by polling every 8 seconds. Supabase Realtime can replace this later.
+
+## Payment QR and bank details
+
+Business owners open **Payments > QR and bank details** and upload their DuitNow or Touch 'n Go QR and/or add bank account details. Students only see the method they pick at checkout (and again when they tap "I have paid"). Details are stored in `vendors.payment_options` (jsonb); existing databases pick up the column from the `alter table` line in `supabase/schema.sql`.
+
+## Entry page
+
+`/` asks "student or business owner?" and sends people to the matching login. Logged-in students see the stall home page; logged-in business owners go straight to their dashboard.

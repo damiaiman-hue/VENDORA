@@ -4,6 +4,7 @@ import { Empty, Icon, PayPill, Spinner, useToast } from '../lib/ui.jsx'
 import { dayOf, money, orderNo, timeOf } from '../lib/util.js'
 import { useVendorData } from './data.jsx'
 import { ConfirmPaymentModal } from './Orders.jsx'
+import PaymentSetup from './PaymentSetup.jsx'
 
 export default function VendorPayments() {
   const { orders, events, loading, reload } = useVendorData()
@@ -30,9 +31,9 @@ export default function VendorPayments() {
         <div className="stat"><span>Refunds due</span><b className="num">{money(sum(refunds))}</b><small>{refunds.length} cancelled but paid</small></div>
       </div>
       <div className="tabs" role="group" aria-label="Payments">
-        {[['unpaid', 'To collect', unpaid.length], ['paid', 'Paid', paid.length], ['history', 'Transaction history', events.length]].map(([k, l, n]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}<small>{n}</small></button>)}
+        {[['unpaid', 'To collect', unpaid.length], ['paid', 'Paid', paid.length], ['history', 'Transaction history', events.length], ['setup', 'QR and bank details', '']].map(([k, l, n]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}<small>{n}</small></button>)}
       </div>
-      {loading ? <Spinner /> : tab === 'history' ? (
+      {tab === 'setup' ? <PaymentSetup /> : loading ? <Spinner /> : tab === 'history' ? (
         <div className="stack">
           {refunds.length > 0 && <div className="card"><h3 style={{ marginBottom: 8 }}>Refunds due</h3>{refunds.map((o) => <div className="row between" key={o.id} style={{ padding: '8px 0' }}><span>{o.customer_name} · {orderNo(o)} · {money(o.total)}</span><button className="btn btn-sm" onClick={() => refund(o)}>Mark refunded</button></div>)}</div>}
           <div className="card card-flush table-wrap">

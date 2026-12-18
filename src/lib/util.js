@@ -64,6 +64,12 @@ export function menuStatus(item, inventory) {
   return { ok: true, left: left === Infinity ? null : left }
 }
 
+// A method counts as set up when the vendor added a QR or any account detail. Cash needs nothing.
+export const payConfigured = (vendor, method) => {
+  if (method === 'Cash on pickup') return true
+  const p = vendor?.payment_options?.[method]
+  return Boolean(p && (p.qr_url || p.account_no))
+}
 export const isDelivery = (o) => o.fulfilment === 'delivery'
 // Delivery orders reuse the same stages with friendlier words.
 export function statusLabel(status, delivery) {

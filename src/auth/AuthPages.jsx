@@ -196,9 +196,10 @@ export function RoleChooser() {
   return (
     <div className="choose">
       <Brand to="/" />
+      <div className="awning" aria-hidden="true">{Array.from({ length: 16 }, (_, i) => <i key={i} />)}</div>
       <div className="choose-in">
         <div>
-          <p className="eyebrow">Step <b>01</b> / 02 - Who is logging in?</p>
+          <p className="eyebrow">Welcome - <b>who is logging in?</b></p>
           <h1>Welcome to <em>Vendora</em>.<br />Who are you today?</h1>
         </div>
         <div className="choose-cards">
@@ -216,7 +217,7 @@ export function RoleChooser() {
           </Link>
         </div>
       </div>
-      <p className="eyebrow" style={{ margin: 0 }}>Just looking? <Link to="/explore">Browse stalls without an account</Link></p>
+      <p className="eyebrow" style={{ margin: 0 }}>Just looking? <Link to="/home">Browse stalls without an account</Link></p>
     </div>
   )
 }

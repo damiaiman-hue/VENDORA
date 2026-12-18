@@ -193,7 +193,7 @@ export async function placeOrder({ vendorId, items, pickup, method, note, fulfil
 }
 export async function listMyOrders() {
   return unwrap(
-    await supabase.from('orders').select('*, order_items(*), vendors(name, location, whatsapp, phone)')
+    await supabase.from('orders').select('*, order_items(*), vendors(name, location, whatsapp, phone, payment_options)')
       .eq('customer_id', await uid()).order('created_at', { ascending: false }).limit(100),
   )
 }
