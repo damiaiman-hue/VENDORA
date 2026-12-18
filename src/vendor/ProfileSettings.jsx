@@ -3,12 +3,13 @@ import * as api from '../lib/api.js'
 import { useAuth } from '../lib/auth.jsx'
 import { Link, useRouter } from '../lib/router.jsx'
 import { ErrorNote, Field, ImagePicker, Switch, useToast } from '../lib/ui.jsx'
-import { UTM_LOCATIONS } from '../lib/util.js'
+import { KOLEJ, UTM_LOCATIONS } from '../lib/util.js'
 
 export function VendorProfile() {
   const { vendor, refresh } = useAuth()
   const toast = useToast()
-  const [f, setF] = useState({ name: vendor.name, description: vendor.description, location: vendor.location, phone: vendor.phone, whatsapp: vendor.whatsapp, offers_delivery: Boolean(vendor.offers_delivery), delivery_fee: String(vendor.delivery_fee ?? 0) })
+  const [f, setF] = useState({ name: vendor.name, description: vendor.description, location: vendor.location, phone: vendor.phone, whatsapp: vendor.whatsapp, offers_delivery: Boolean(vendor.offers_delivery), prep_minutes: String(vendor.prep_minutes ?? 20) })
+  const [zones, setZones] = useState(() => Object.fromEntries((vendor.delivery_zones || []).map((z) => [z.name, { fee: String(z.fee), minutes: String(z.minutes) }])))
   const [file, setFile] = useState(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -16,7 +17,12 @@ export function VendorProfile() {
   async function save(e) {
     e.preventDefault(); setErr(''); setBusy(true)
     try {
-      const patch = { ...f, delivery_fee: Math.max(0, Number(f.delivery_fee) || 0) }
+      const patch = {
+        ...f,
+        prep_minutes: Math.min(180, Math.max(5, Math.round(Number(f.prep_minutes) || 20))),
+        delivery_zones: KOLEJ.filter((k) => zones[k]).map((k) => ({ name: k, fee: Math.max(0, Number(zones[k].fee) || 0), minutes: Math.min(60, Math.max(1, Math.round(Number(zones[k].minutes) || 10))) })),
+      }
+      if (patch.offers_delivery && patch.delivery_zones.length === 0) throw new Error('Pick at least one kolej you deliver to, or switch delivery off.')
       if (file) patch.logo_url = await api.uploadImage(file, 'logo')
       await api.updateVendor(patch); await refresh(); toast('Business profile saved')
     } catch (x) { setErr(x.message) } finally { setBusy(false) }
@@ -34,7 +40,23 @@ export function VendorProfile() {
         </div>
         <Field label="Description"><textarea className="input" value={f.description} onChange={set('description')} /></Field>
         <div className="row between" style={{ flexWrap: 'nowrap' }}><div><b>Offer delivery</b><p className="muted small">Students can choose delivery to their kolej at checkout.</p></div><Switch checked={f.offers_delivery} onChange={(v) => setF({ ...f, offers_delivery: v })} label="Offer delivery" /></div>
-        {f.offers_delivery && <Field label="Delivery fee (RM)" hint="Use 0 for free delivery"><input className="input" type="number" min="0" step="0.10" value={f.delivery_fee} onChange={set('delivery_fee')} /></Field>}
+        <Field label="Usual preparing time (minutes)" hint="Students see an estimate based on this, like on a delivery app."><input className="input" type="number" min="5" max="180" value={f.prep_minutes} onChange={set('prep_minutes')} /></Field>
+        {f.offers_delivery && (
+          <div className="zones">
+            <p className="eyebrow">Delivery fee by kolej</p>
+            <p className="field-h" style={{ margin: '0 0 10px' }}>Tick the kolej you deliver to and set a fee and rider time for each. Closer kolej can cost less.</p>
+            {KOLEJ.map((k) => {
+              const z = zones[k]
+              return (
+                <div className={'zrow' + (z ? ' on' : '')} key={k}>
+                  <label className="zname"><input type="checkbox" checked={Boolean(z)} onChange={(e) => { const n = { ...zones }; if (e.target.checked) n[k] = { fee: '1', minutes: '10' }; else delete n[k]; setZones(n) }} />{k}</label>
+                  {z && <><label className="zin"><span>RM</span><input className="input" type="number" min="0" step="0.5" aria-label={'Delivery fee for ' + k} value={z.fee} onChange={(e) => setZones({ ...zones, [k]: { ...z, fee: e.target.value } })} /></label>
+                  <label className="zin"><input className="input" type="number" min="1" max="60" aria-label={'Rider minutes to ' + k} value={z.minutes} onChange={(e) => setZones({ ...zones, [k]: { ...z, minutes: e.target.value } })} /><span>min</span></label></>}
+                </div>
+              )
+            })}
+          </div>
+        )}
         {err && <ErrorNote>{err}</ErrorNote>}
         <button className="btn btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button>
       </form>

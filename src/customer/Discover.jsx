@@ -110,7 +110,7 @@ export function ShopPage({ id }) {
           <p className="muted row" style={{ gap: 6, marginTop: 4 }}><Icon name="pin" size={15} />{v.location || 'UTM'}</p>
           <p style={{ marginTop: 8, maxWidth: '60ch' }}>{v.description}</p>
         </div>
-        <div className="row" style={{ gap: 6 }}>{v.is_open ? <Pill tone="green">Open for orders</Pill> : <Pill>Closed right now</Pill>}<Pill tone="orange">Pickup</Pill>{v.offers_delivery && <Pill tone="orange">Delivery {Number(v.delivery_fee) > 0 ? money(v.delivery_fee) : 'free'}</Pill>}</div>
+        <div className="row" style={{ gap: 6 }}>{v.is_open ? <Pill tone="green">Open for orders</Pill> : <Pill>Closed right now</Pill>}<Pill tone="orange">Pickup</Pill>{v.offers_delivery && <Pill tone="orange">Delivery from {money(Math.min(...(v.delivery_zones || []).map((z) => Number(z.fee)), 99) === 99 ? 0 : Math.min(...(v.delivery_zones || []).map((z) => Number(z.fee))))}</Pill>}</div>
       </div>
       {!v.is_open && <div className="note"><Icon name="clock" />This stall is not taking orders at the moment. You can still look at the menu.</div>}
       {menu.loading ? <Spinner /> : menu.error ? <ErrorNote onRetry={menu.reload}>{menu.error}</ErrorNote>

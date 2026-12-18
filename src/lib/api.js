@@ -188,8 +188,8 @@ export async function markRefunded(id) {
 }
 
 /* ---------- customer: orders ---------- */
-export async function placeOrder({ vendorId, items, pickup, method, note, fulfilment = 'pickup', address = '' }) {
-  return unwrap(await supabase.rpc('place_order', { p_vendor: vendorId, p_items: items, p_pickup: pickup, p_method: method, p_note: note || '', p_fulfilment: fulfilment, p_address: address }))
+export async function placeOrder({ vendorId, items, method, note, fulfilment = 'pickup', address = '', zone = '' }) {
+  return unwrap(await supabase.rpc('place_order', { p_vendor: vendorId, p_items: items, p_method: method, p_note: note || '', p_fulfilment: fulfilment, p_address: address, p_zone: zone }))
 }
 export async function listMyOrders() {
   return unwrap(
@@ -197,8 +197,20 @@ export async function listMyOrders() {
       .eq('customer_id', await uid()).order('created_at', { ascending: false }).limit(100),
   )
 }
-export async function claimPayment(id, ref) {
-  unwrap(await supabase.rpc('claim_payment', { p_order: id, p_ref: ref || null }))
+// Optional photo of the transfer receipt. It goes into a private bucket; only the student and this stall can open it.
+export async function claimPayment(id, ref, proofFile) {
+  let proof = null
+  if (proofFile) {
+    proof = `${await uid()}/${id}-${Date.now()}.${ext(proofFile)}`
+    const { error } = await supabase.storage.from('proofs').upload(proof, proofFile, { upsert: true })
+    if (error) throw new Error(error.message)
+  }
+  unwrap(await supabase.rpc('claim_payment', { p_order: id, p_ref: ref || null, p_proof: proof }))
+}
+export async function proofUrl(path) {
+  const { data, error } = await supabase.storage.from('proofs').createSignedUrl(path, 3600)
+  if (error) throw new Error(error.message)
+  return data.signedUrl
 }
 export async function cancelMyOrder(id) {
   unwrap(await supabase.rpc('cancel_my_order', { p_order: id }))

@@ -25,6 +25,8 @@ create table if not exists public.vendors (
   is_open boolean not null default true,
   offers_delivery boolean not null default false,
   payment_options jsonb not null default '{}'::jsonb,
+  prep_minutes int not null default 20 check (prep_minutes between 5 and 180),
+  delivery_zones jsonb not null default '[]'::jsonb,   -- [{"name":"Kolej Tun Dr Ismail (KTDI)","fee":1,"minutes":5}]
   delivery_fee numeric(6,2) not null default 0 check (delivery_fee >= 0),
   created_at timestamptz not null default now()
 );
@@ -71,7 +73,7 @@ create table if not exists public.orders (
   customer_whatsapp text not null default '',
   status text not null default 'Pending'
     check (status in ('Pending','Confirmed','Preparing','Ready for Pickup','Completed','Cancelled')),
-  pickup_time text not null,
+  pickup_time text not null default 'ASAP',   -- no longer chosen by students; see eta_min / eta_max
   payment_method text not null
     check (payment_method in ('DuitNow QR','Online Banking (FPX)','Touch ''n Go eWallet','Cash on pickup')),
   payment_status text not null default 'unpaid' check (payment_status in ('unpaid','paid','refunded')),
@@ -110,6 +112,14 @@ create table if not exists public.payment_events (
 -- Upgrading a database created before delivery existed? These lines add the new columns safely.
 alter table public.vendors add column if not exists offers_delivery boolean not null default false;
 alter table public.vendors add column if not exists payment_options jsonb not null default '{}'::jsonb;
+alter table public.vendors add column if not exists prep_minutes int not null default 20;
+alter table public.vendors add column if not exists delivery_zones jsonb not null default '[]'::jsonb;
+alter table public.orders add column if not exists delivery_zone text not null default '';
+alter table public.orders add column if not exists travel_minutes int not null default 0;
+alter table public.orders add column if not exists eta_min int not null default 0;
+alter table public.orders add column if not exists eta_max int not null default 0;
+alter table public.orders add column if not exists payment_proof text;      -- storage path in the private 'proofs' bucket
+alter table public.orders alter column pickup_time set default 'ASAP';
 alter table public.vendors add column if not exists delivery_fee numeric(6,2) not null default 0;
 alter table public.orders add column if not exists fulfilment text not null default 'pickup';
 alter table public.orders add column if not exists delivery_address text not null default '';
@@ -226,13 +236,15 @@ create policy "payment events read" on public.payment_events for select to authe
 -- ============ ORDER FUNCTIONS ============
 -- Student places an order. Prices and availability are read from the database, never trusted from the browser.
 drop function if exists public.place_order(uuid, jsonb, text, text, text);
-create or replace function public.place_order(p_vendor uuid, p_items jsonb, p_pickup text, p_method text, p_note text default '', p_fulfilment text default 'pickup', p_address text default '')
+drop function if exists public.place_order(uuid, jsonb, text, text, text, text, text);
+create or replace function public.place_order(p_vendor uuid, p_items jsonb, p_method text, p_note text default '', p_fulfilment text default 'pickup', p_address text default '', p_zone text default '')
 returns uuid language plpgsql security definer set search_path = public as $$
 declare
   uid uuid := auth.uid();
   prof public.profiles%rowtype;
   v public.vendors%rowtype;
   it jsonb; mp record; qty int; tot numeric(10,2) := 0; oid uuid;
+  zone jsonb; dfee numeric(6,2) := 0; dmin int := 0;
 begin
   if uid is null then raise exception 'Please log in first'; end if;
   select * into prof from public.profiles where id = uid;
@@ -242,17 +254,20 @@ begin
   if not v.is_open then raise exception '% is not taking orders right now', v.name; end if;
   if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then raise exception 'Your cart is empty'; end if;
   if p_method not in ('DuitNow QR','Online Banking (FPX)','Touch ''n Go eWallet','Cash on pickup') then raise exception 'Choose a payment method'; end if;
-  if coalesce(trim(p_pickup),'') = '' then raise exception 'Choose a pickup or delivery time'; end if;
   if p_fulfilment not in ('pickup','delivery') then raise exception 'Choose pickup or delivery'; end if;
   if p_fulfilment = 'delivery' then
     if not v.offers_delivery then raise exception '% does not offer delivery', v.name; end if;
-    if coalesce(trim(p_address),'') = '' then raise exception 'Enter a delivery address'; end if;
+    if coalesce(trim(p_address),'') = '' then raise exception 'Enter your room or block'; end if;
+    select z into zone from jsonb_array_elements(v.delivery_zones) as t(z) where z->>'name' = p_zone limit 1;
+    if zone is null then raise exception '% does not deliver to that kolej', v.name; end if;
+    dfee := coalesce((zone->>'fee')::numeric, 0);
+    dmin := coalesce((zone->>'minutes')::int, 10);
   end if;
 
-  insert into public.orders (vendor_id, customer_id, customer_name, customer_phone, customer_whatsapp, pickup_time, payment_method, note, fulfilment, delivery_address, delivery_fee)
-  values (p_vendor, uid, prof.full_name, prof.phone, prof.whatsapp, p_pickup, p_method, left(coalesce(p_note,''), 300), p_fulfilment,
+  insert into public.orders (vendor_id, customer_id, customer_name, customer_phone, customer_whatsapp, payment_method, note, fulfilment, delivery_address, delivery_zone, delivery_fee, travel_minutes, eta_min, eta_max)
+  values (p_vendor, uid, prof.full_name, prof.phone, prof.whatsapp, p_method, left(coalesce(p_note,''), 300), p_fulfilment,
           case when p_fulfilment = 'delivery' then left(trim(p_address), 200) else '' end,
-          case when p_fulfilment = 'delivery' then v.delivery_fee else 0 end)
+          case when p_fulfilment = 'delivery' then p_zone else '' end, dfee, dmin, v.prep_minutes + dmin, v.prep_minutes + dmin + 10)
   returning id into oid;
 
   for it in select * from jsonb_array_elements(p_items) loop
@@ -265,7 +280,7 @@ begin
     tot := tot + mp.price * qty;
   end loop;
 
-  update public.orders set total = tot + case when p_fulfilment = 'delivery' then v.delivery_fee else 0 end where id = oid;
+  update public.orders set total = tot + dfee where id = oid;
   return oid;
 end $$;
 
@@ -328,10 +343,11 @@ begin
 end $$;
 
 -- Student tells the vendor they have paid. This does NOT mark the order paid.
-create or replace function public.claim_payment(p_order uuid, p_ref text default null) returns void
+drop function if exists public.claim_payment(uuid, text);
+create or replace function public.claim_payment(p_order uuid, p_ref text default null, p_proof text default null) returns void
 language plpgsql security definer set search_path = public as $$
 begin
-  update public.orders set payment_claimed = true, payment_ref = coalesce(nullif(trim(p_ref),''), payment_ref)
+  update public.orders set payment_claimed = true, payment_ref = coalesce(nullif(trim(p_ref),''), payment_ref), payment_proof = coalesce(p_proof, payment_proof)
   where id = p_order and customer_id = auth.uid() and payment_status = 'unpaid' and status <> 'Cancelled';
   if not found then raise exception 'Order not found'; end if;
 end $$;
@@ -347,13 +363,13 @@ revoke all on function public.place_order(uuid, jsonb, text, text, text, text, t
 revoke all on function public.set_order_status(uuid, text) from public, anon;
 revoke all on function public.confirm_payment(uuid, text, text) from public, anon;
 revoke all on function public.mark_refunded(uuid) from public, anon;
-revoke all on function public.claim_payment(uuid, text) from public, anon;
+revoke all on function public.claim_payment(uuid, text, text) from public, anon;
 revoke all on function public.cancel_my_order(uuid) from public, anon;
 grant execute on function public.place_order(uuid, jsonb, text, text, text, text, text) to authenticated;
 grant execute on function public.set_order_status(uuid, text) to authenticated;
 grant execute on function public.confirm_payment(uuid, text, text) to authenticated;
 grant execute on function public.mark_refunded(uuid) to authenticated;
-grant execute on function public.claim_payment(uuid, text) to authenticated;
+grant execute on function public.claim_payment(uuid, text, text) to authenticated;
 grant execute on function public.cancel_my_order(uuid) to authenticated;
 
 -- ============ STORAGE (logos and food photos) ============
@@ -369,3 +385,15 @@ create policy "media owner update" on storage.objects for update to authenticate
 drop policy if exists "media owner delete" on storage.objects;
 create policy "media owner delete" on storage.objects for delete to authenticated
   using (bucket_id = 'media' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- ============ STORAGE (payment proof photos: private) ============
+-- A student uploads into their own folder. Only that student and the vendor the order belongs to can read it.
+insert into storage.buckets (id, name, public) values ('proofs', 'proofs', false) on conflict (id) do nothing;
+drop policy if exists "proofs student upload" on storage.objects;
+create policy "proofs student upload" on storage.objects for insert to authenticated
+  with check (bucket_id = 'proofs' and (storage.foldername(name))[1] = auth.uid()::text);
+drop policy if exists "proofs read" on storage.objects;
+create policy "proofs read" on storage.objects for select to authenticated
+  using (bucket_id = 'proofs' and (
+    (storage.foldername(name))[1] = auth.uid()::text
+    or exists (select 1 from public.orders o where o.payment_proof = storage.objects.name and public.owns_vendor(o.vendor_id))));

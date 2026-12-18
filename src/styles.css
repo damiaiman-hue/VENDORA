@@ -268,3 +268,16 @@ tr:last-child td{border-bottom:0}.r{text-align:right}
 .pagenav .badge{background:var(--orange);color:#fff;border-radius:99px;font-family:var(--sans);font-size:11px;font-weight:700;min-width:20px;text-align:center;padding:1px 6px}
 .foot .pagenav{margin-top:0;border-top:0;padding-top:0;margin-bottom:24px}
 @media(min-width:900px){.pagenav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));column-gap:24px}.pagenav .eyebrow{grid-column:1/-1}}
+
+/* ETA banner, payment proof, kolej zones */
+.eta{display:flex;gap:14px;align-items:center;padding:14px 16px;border-radius:16px;background:var(--orange-soft);border:1px solid rgba(214,52,43,.22);color:var(--orange-d)}
+.eta>div{display:flex;flex-direction:column;min-width:0}.eta b{color:var(--ink);font-size:16px}.eta span{color:var(--ink2);font-size:14px}
+.eta.done{background:var(--green-soft);border-color:rgba(30,138,76,.25);color:var(--green)}
+.proof{display:inline-block;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff;max-width:100%}
+.proof img,.proof-prev{display:block;max-width:100%;max-height:340px;object-fit:contain}
+.proof-prev{border:1px solid var(--line);border-radius:12px;background:#fff;margin-top:8px}
+.proofbox summary{cursor:pointer;color:var(--orange-d);font-size:13px}.proofbox{flex-basis:100%}
+.zones{display:flex;flex-direction:column;gap:6px;padding:16px;border-radius:16px;border:1px dashed #D9B98A;background:rgba(232,185,124,.14)}
+.zrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 10px;border-radius:12px}.zrow.on{background:#fff;border:1px solid var(--line)}
+.zname{display:flex;gap:10px;align-items:center;flex:1 1 220px;min-width:0;font-weight:500}.zname input{width:18px;height:18px;accent-color:var(--orange)}
+.zin{display:flex;align-items:center;gap:6px;color:var(--ink2);font-size:13px}.zin .input{width:84px;padding:8px 10px}

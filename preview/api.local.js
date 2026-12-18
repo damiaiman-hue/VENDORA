@@ -12,6 +12,12 @@ export const demoAccounts = {
   customer: [{ label: 'Demo student', email: 'student@demo.my', password: 'demo1234' }],
 }
 
+const ZONES = [
+  { name: 'Kolej Tun Dr Ismail (KTDI)', fee: 1, minutes: 5 },
+  { name: 'Kolej Tun Hussein Onn (KTHO)', fee: 1, minutes: 6 },
+  { name: 'Kolej Tun Razak (KTR)', fee: 2, minutes: 10 },
+  { name: 'Kolej Perdana (KP)', fee: 3, minutes: 15 },
+]
 // Placeholder QR drawn as an image so the demo shows the flow. Real vendors upload their own.
 function sampleQr(name) {
   let cells = ''
@@ -30,7 +36,7 @@ function sampleQr(name) {
     'Online Banking (FPX)': { bank: 'Maybank', account_name: name, account_no: '5123 4567 8901' },
   }
 }
-const KEY = 'vendora.preview.v4'
+const KEY = 'vendora.preview.v5'
 const SKEY = 'vendora.preview.session'
 let db = null
 let session = null
@@ -99,7 +105,7 @@ async function seed() {
   for (const sp of VENDOR_SPECS) {
     const oid = await addUser(sp.email, 'demo1234', 'vendor', sp.owner, sp.phone)
     const vid = uuid()
-    d.vendors.push({ id: vid, owner_id: oid, name: sp.name, description: sp.description, location: sp.location, phone: sp.phone, whatsapp: sp.phone, logo_url: null, is_open: true, offers_delivery: sp.delivery, delivery_fee: sp.fee, payment_options: sp.delivery ? sampleQr(sp.name) : {}, created_at: new Date().toISOString() })
+    d.vendors.push({ id: vid, owner_id: oid, name: sp.name, description: sp.description, location: sp.location, phone: sp.phone, whatsapp: sp.phone, logo_url: null, is_open: true, offers_delivery: sp.delivery, delivery_fee: 0, prep_minutes: sp.prep || 20, delivery_zones: sp.delivery ? ZONES : [], payment_options: sp.delivery ? sampleQr(sp.name) : {}, created_at: new Date().toISOString() })
     const ids = {}
     sp.inv.forEach(([k, name, kind, unit, quantity, reorder_level]) => { ids[k] = uuid(); d.inventory.push({ id: ids[k], vendor_id: vid, name, kind, unit, quantity, reorder_level, available: true }) })
     const menuIds = sp.menu.map(([name, category, price, description, recipe]) => {
@@ -128,7 +134,7 @@ async function seed() {
     const states = ['Pending', 'Pending', 'Confirmed', 'Preparing', 'Ready for Pickup', 'Completed', 'Completed', 'Cancelled']
     const nowMin = new Date().getHours() * 60 + new Date().getMinutes()
     states.forEach((st, i) => {
-      const o = rawOrder(fillers[i % fillers.length], vid, pick(), METHODS[i % 4], new Date(Date.now() - Math.min(nowMin, 12 + i * 14) * 60000).toISOString(), sp.delivery && i % 3 === 1 ? { delivery: 'Kolej Tun Dr Ismail, Block B, Room ' + (200 + i * 7), fee: sp.fee } : {})
+      const o = rawOrder(fillers[i % fillers.length], vid, pick(), METHODS[i % 4], new Date(Date.now() - Math.min(nowMin, 12 + i * 14) * 60000).toISOString(), sp.delivery && i % 3 === 1 ? { delivery: 'Block B, Room ' + (200 + i * 7), zone: ZONES[i % 3] } : {})
       if (st !== 'Pending') { try { applyStatus(o, st) } catch { /* sold out in demo stock; leave as pending */ } }
       if (['Confirmed', 'Preparing', 'Ready for Pickup', 'Completed'].includes(o.status) && i % 3 !== 0) markPaid(o, o.created_at)
       if (o.status === 'Pending' && i === 0) o.payment_claimed = o.payment_method !== 'Cash on pickup'
@@ -142,9 +148,14 @@ function orderable(m) {
   if (!m.available) return false
   return !db.recipes.filter((r) => r.menu_item_id === m.id).some((r) => { const i = db.inventory.find((x) => x.id === r.inventory_item_id); return !i || !i.available || Number(i.quantity) < Number(r.quantity) })
 }
+function etaFor(vendorId, zone) {
+  const v = db.vendors.find((x) => x.id === vendorId)
+  const travel = zone ? zone.minutes : 0
+  return { travel_minutes: travel, eta_min: (v.prep_minutes || 20) + travel, eta_max: (v.prep_minutes || 20) + travel + 10 }
+}
 function rawOrder(customerId, vendorId, lines, method, created_at, opts = {}) {
   const p = db.profiles.find((x) => x.id === customerId)
-  const o = { id: uuid(), order_no: ++db.seq, vendor_id: vendorId, customer_id: customerId, customer_name: p.full_name, customer_phone: p.phone, customer_whatsapp: p.whatsapp, status: 'Pending', pickup_time: 'Today, ' + new Date(new Date(created_at).getTime() + 30 * 60000).toLocaleTimeString('en-MY', { hour: 'numeric', minute: '2-digit' }), payment_method: method, payment_status: 'unpaid', payment_claimed: false, payment_ref: null, paid_at: null, note: '', fulfilment: opts.delivery ? 'delivery' : 'pickup', delivery_address: opts.delivery || '', delivery_fee: opts.delivery ? opts.fee || 0 : 0, total: 0, stock_deducted: null, created_at }
+  const o = { id: uuid(), order_no: ++db.seq, vendor_id: vendorId, customer_id: customerId, customer_name: p.full_name, customer_phone: p.phone, customer_whatsapp: p.whatsapp, status: 'Pending', pickup_time: 'ASAP', ...etaFor(vendorId, opts.zone), payment_method: method, payment_status: 'unpaid', payment_claimed: false, payment_ref: null, paid_at: null, note: '', fulfilment: opts.delivery ? 'delivery' : 'pickup', delivery_address: opts.delivery || '', delivery_zone: opts.delivery ? opts.zone.name : '', delivery_fee: opts.delivery ? opts.zone.fee : 0, payment_proof: null, total: 0, stock_deducted: null, created_at }
   lines.forEach((l) => {
     const m = db.menu.find((x) => x.id === l.id)
     db.items.push({ id: uuid(), order_id: o.id, menu_item_id: m.id, name: m.name, price: m.price, quantity: l.quantity })
@@ -258,7 +269,7 @@ export async function listMenuPublic(vendorId) {
 /* ---------- vendor ---------- */
 export async function updateVendor(patch) {
   const v = await vendorCtx()
-  ;['name', 'description', 'location', 'phone', 'whatsapp', 'logo_url', 'is_open', 'offers_delivery', 'delivery_fee', 'payment_options'].forEach((k) => { if (k in patch) v[k] = patch[k] })
+  ;['name', 'description', 'location', 'phone', 'whatsapp', 'logo_url', 'is_open', 'offers_delivery', 'delivery_fee', 'payment_options', 'prep_minutes', 'delivery_zones'].forEach((k) => { if (k in patch) v[k] = patch[k] })
   persist()
 }
 export async function listMenuMine() {
@@ -312,7 +323,7 @@ export async function markRefunded(id) {
 }
 
 /* ---------- customer ---------- */
-export async function placeOrder({ vendorId, items, pickup, method, note, fulfilment = 'pickup', address = '' }) {
+export async function placeOrder({ vendorId, items, method, note, fulfilment = 'pickup', address = '', zone = '' }) {
   await ready
   const p = myProfile()
   if (!p) throw new Error('Please log in first')
@@ -322,10 +333,11 @@ export async function placeOrder({ vendorId, items, pickup, method, note, fulfil
   if (!v.is_open) throw new Error(`${v.name} is not taking orders right now`)
   if (!items?.length) throw new Error('Your cart is empty')
   if (!METHODS.includes(method)) throw new Error('Choose a payment method')
-  if (!pickup) throw new Error('Choose a pickup or delivery time')
   if (fulfilment === 'delivery') {
     if (!v.offers_delivery) throw new Error(`${v.name} does not offer delivery`)
-    if (!address.trim()) throw new Error('Enter a delivery address')
+    if (!address.trim()) throw new Error('Enter your room or block')
+    var zoneObj = (v.delivery_zones || []).find((z) => z.name === zone)
+    if (!zoneObj) throw new Error(`${v.name} does not deliver to that kolej`)
   }
   const lines = items.map((it) => {
     const m = db.menu.find((x) => x.id === it.menu_item_id && x.vendor_id === vendorId)
@@ -334,8 +346,8 @@ export async function placeOrder({ vendorId, items, pickup, method, note, fulfil
     if (!(it.quantity >= 1 && it.quantity <= 20)) throw new Error('Invalid quantity')
     return { id: m.id, quantity: it.quantity }
   })
-  const o = rawOrder(session, vendorId, lines, method, new Date().toISOString(), fulfilment === 'delivery' ? { delivery: address.trim().slice(0, 200), fee: Number(v.delivery_fee) || 0 } : {})
-  o.pickup_time = pickup; o.note = (note || '').slice(0, 300)
+  const o = rawOrder(session, vendorId, lines, method, new Date().toISOString(), fulfilment === 'delivery' ? { delivery: address.trim().slice(0, 200), zone: zoneObj } : {})
+  o.note = (note || '').slice(0, 300)
   return save(o.id)
 }
 export async function listMyOrders() {
@@ -346,11 +358,12 @@ export async function listMyOrders() {
     return { ...withItems(o), vendors: { name: v.name, location: v.location, whatsapp: v.whatsapp, phone: v.phone, payment_options: v.payment_options || {} } }
   })
 }
-export async function claimPayment(id, ref) {
+export async function proofUrl(path) { return path }
+export async function claimPayment(id, ref, proofFile) {
   await ready
   const o = db.orders.find((x) => x.id === id && x.customer_id === session && x.payment_status === 'unpaid' && x.status !== 'Cancelled')
   if (!o) throw new Error('Order not found')
-  o.payment_claimed = true; if (ref && ref.trim()) o.payment_ref = ref.trim(); persist()
+  o.payment_claimed = true; if (ref && ref.trim()) o.payment_ref = ref.trim(); if (proofFile) o.payment_proof = await readFile(proofFile); persist()
 }
 export async function cancelMyOrder(id) {
   await ready

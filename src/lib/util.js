@@ -70,6 +70,27 @@ export const payConfigured = (vendor, method) => {
   const p = vendor?.payment_options?.[method]
   return Boolean(p && (p.qr_url || p.account_no))
 }
+// Kolej (residential colleges) a stall can deliver to. Each stall sets its own fee and travel time per kolej.
+export const KOLEJ = [
+  'Kolej Tun Dr Ismail (KTDI)', 'Kolej Tun Hussein Onn (KTHO)', 'Kolej Tun Razak (KTR)', 'Kolej Tun Fatimah (KTF)', 'Kolej Perdana (KP)',
+  'Kolej Rahman Putra (KRP)', 'Kolej Datin Seri Endon (KDSE)', "Kolej Dato' Onn Jaafar (KDOJ)", 'Kolej Tuanku Canselor (KTC)', 'Kolej 9 & 10',
+]
+export const zoneShort = (n = '') => (n.match(/\(([^)]+)\)/) || [, n])[1]
+export const etaText = (o) => (o.eta_max ? `${o.eta_min}–${o.eta_max} min` : 'Soon')
+// Estimate text shown to students, like a delivery app: it counts down from when the order was placed.
+export function etaInfo(o, now = Date.now()) {
+  const dlv = o.fulfilment === 'delivery'
+  if (o.status === 'Cancelled') return null
+  if (o.status === 'Completed') return { title: dlv ? 'Delivered' : 'Collected', sub: 'Enjoy your meal!', done: true }
+  if (o.status === 'Ready for Pickup')
+    return dlv ? { title: 'Driver is on the way', sub: `Arriving in about ${Math.max(2, o.travel_minutes || 10)} min` } : { title: 'Ready for pickup', sub: 'Come and collect it at the stall', done: true }
+  const el = (now - new Date(o.created_at).getTime()) / 60000
+  const title = o.status === 'Pending' ? 'Waiting for the stall to accept' : 'Preparing your food'
+  if (el >= o.eta_max) return { title, sub: 'Any minute now' }
+  const lo = Math.max(0, Math.round(o.eta_min - el))
+  const hi = Math.max(lo + 5, Math.round(o.eta_max - el))
+  return { title, sub: `${dlv ? 'Arriving' : 'Ready'} in ${lo}–${hi} min` }
+}
 export const isDelivery = (o) => o.fulfilment === 'delivery'
 // Delivery orders reuse the same stages with friendlier words.
 export function statusLabel(status, delivery) {

@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import * as api from '../lib/api.js'
 import { Avatar, Empty, ErrorNote, Field, Icon, Modal, PayPill, Pill, Spinner, StatusPill, useToast } from '../lib/ui.jsx'
-import { isDelivery, money, nextLabel, orderNo, PAY_METHODS, phoneShow, STATUSES, timeOf, waLink, dayOf } from '../lib/util.js'
+import ProofImage from '../lib/ProofImage.jsx'
+import { etaText, isDelivery, money, nextLabel, orderNo, zoneShort, PAY_METHODS, phoneShow, STATUSES, timeOf, waLink, dayOf } from '../lib/util.js'
 import { useAuth } from '../lib/auth.jsx'
 import { useVendorData } from './data.jsx'
 
@@ -18,6 +19,7 @@ export function ConfirmPaymentModal({ order, onClose, onDone }) {
   return (
     <Modal title="Confirm payment" onClose={onClose} footer={<><button className="btn" onClick={onClose}>Not yet</button><button className="btn btn-primary" disabled={busy} onClick={go}><Icon name="check" size={16} />Payment received</button></>}>
       <div className="note">Only confirm after the money is in your DuitNow, TNG or bank app, or you hold the cash. Students cannot mark orders as paid.</div>
+      {order.payment_proof && <div><p className="eyebrow">Receipt from student</p><ProofImage path={order.payment_proof} /></div>}
       <dl className="kv"><dt>Student</dt><dd>{order.customer_name}</dd><dt>Order</dt><dd>{orderNo(order)}</dd><dt>Amount</dt><dd className="price" style={{ fontSize: 20 }}>{money(order.total)}</dd>{order.payment_claimed && <><dt>Student says</dt><dd>They have paid</dd></>}</dl>
       <div className="grid2">
         <Field label="Received via"><select className="input" value={method} onChange={(e) => setMethod(e.target.value)}>{PAY_METHODS.map((m) => <option key={m}>{m}</option>)}</select></Field>
@@ -39,8 +41,8 @@ function OrderModal({ id, onClose }) {
   const items = o.order_items.map((i) => `${i.quantity}x ${i.name}`).join(', ')
   const dlv = isDelivery(o)
   const templates = [
-    ['Confirmed', `Salam ${first}, this is ${vendor.name}. Your order ${orderNo(o)} (${items}) totalling ${money(o.total)} is confirmed. ${dlv ? 'Delivery' : 'Pickup'}: ${o.pickup_time}. Terima kasih!`],
-    dlv ? ['On the way', `Hi ${first}, your order ${orderNo(o)} from ${vendor.name} is on its way to ${o.delivery_address}. Terima kasih!`]
+    ['Confirmed', `Salam ${first}, this is ${vendor.name}. Your order ${orderNo(o)} (${items}) totalling ${money(o.total)} is confirmed. Estimated ${dlv ? 'delivery' : 'ready'} time: ${etaText(o)}. Terima kasih!`],
+    dlv ? ['On the way', `Hi ${first}, your order ${orderNo(o)} from ${vendor.name} is on its way to ${o.delivery_zone}, ${o.delivery_address}. Terima kasih!`]
       : ['Ready', `Hi ${first}, your order ${orderNo(o)} is ready for pickup at ${vendor.name}, ${vendor.location}. Terima kasih!`],
     ...(o.payment_status === 'unpaid' ? [['Payment reminder', `Hi ${first}, a reminder that order ${orderNo(o)} (${money(o.total)}) is not paid yet. You can pay via ${o.payment_method}. Terima kasih!`]] : []),
   ]
@@ -68,9 +70,10 @@ function OrderModal({ id, onClose }) {
         {Number(o.delivery_fee) > 0 && <div className="irow"><span className="muted">Delivery fee</span><span className="num">{money(o.delivery_fee)}</span></div>}
         <div className="irow total"><span>Total</span><span className="num">{money(o.total)}</span></div>
       </div>
+      {o.payment_proof && <div><p className="eyebrow">Payment proof from student</p><ProofImage path={o.payment_proof} /></div>}
       <div className="facts">
-        <div><p className="eyebrow">{dlv ? 'Deliver at' : 'Pickup at'}</p><b>{o.pickup_time}</b></div>
-        {dlv && <div><p className="eyebrow">Address</p><b>{o.delivery_address}</b></div>}
+        <div><p className="eyebrow">Estimate</p><b>{etaText(o)}</b></div>
+        {dlv && <div><p className="eyebrow">Deliver to</p><b>{zoneShort(o.delivery_zone)} · {o.delivery_address}</b></div>}
         <div><p className="eyebrow">Payment</p><b>{o.payment_method}</b></div>
         <div><p className="eyebrow">Reference</p><b>{o.payment_ref || 'Not confirmed'}</b></div>
         <div><p className="eyebrow">Stock</p><b>{o.stock_deducted ? 'Deducted' : 'Not deducted'}</b></div>
@@ -103,7 +106,7 @@ export default function VendorOrders() {
         {loading ? <Spinner /> : list.length === 0 ? <Empty title="Nothing here">No orders in this tab.</Empty>
           : list.map((o) => (
             <button key={o.id} className="lrow" onClick={() => setOpen(o.id)}>
-              <div className="who"><Avatar name={o.customer_name} size={40} /><span><b>{o.customer_name}</b><span className="muted small">{orderNo(o)} · {isDelivery(o) ? 'delivery' : 'pickup'} {o.pickup_time}</span></span></div>
+              <div className="who"><Avatar name={o.customer_name} size={40} /><span><b>{o.customer_name}</b><span className="muted small">{orderNo(o)} · {isDelivery(o) ? 'delivery to ' + zoneShort(o.delivery_zone) : 'pickup'}</span></span></div>
               <span className="items">{o.order_items.map((i) => `${i.quantity}× ${i.name}`).join(', ')}</span>
               <b className="amt">{money(o.total)}</b>
               <span className="pills">{isDelivery(o) && <Pill tone="orange">Delivery</Pill>}<PayPill order={o} /><StatusPill status={o.status} delivery={isDelivery(o)} /></span>

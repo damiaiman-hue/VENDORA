@@ -4,7 +4,9 @@ import { useAuth } from '../lib/auth.jsx'
 import { useLoad } from '../lib/hooks.js'
 import { Link } from '../lib/router.jsx'
 import PayInfo from '../lib/PayInfo.jsx'
-import { Empty, ErrorNote, Icon, Modal, PayPill, Pill, Spinner, StatusPill, useToast } from '../lib/ui.jsx'
+import EtaBanner from '../lib/Eta.jsx'
+import ProofImage from '../lib/ProofImage.jsx'
+import { Empty, ErrorNote, Icon, Modal, PayPill, Pill, shrinkImage, Spinner, StatusPill, useToast } from '../lib/ui.jsx'
 import { dayOf, isDelivery, money, orderNo, timeOf, waLink } from '../lib/util.js'
 
 const STEPS = ['Pending', 'Confirmed', 'Preparing', 'Ready for Pickup', 'Completed']
@@ -15,6 +17,8 @@ function OrderCard({ o, reload }) {
   const toast = useToast()
   const [paying, setPaying] = useState(false)
   const [ref, setRef] = useState('')
+  const [proof, setProof] = useState(null)
+  const [proofPrev, setProofPrev] = useState(null)
   const [busy, setBusy] = useState(false)
   const step = STEPS.indexOf(o.status)
   const needsOnlinePay = o.payment_status === 'unpaid' && o.payment_method !== 'Cash on pickup' && o.status !== 'Cancelled'
@@ -32,24 +36,33 @@ function OrderCard({ o, reload }) {
       {o.status === 'Cancelled'
         ? <div className="note"><Icon name="alert" />This order was cancelled.{o.payment_status === 'paid' && ' Your payment will be refunded by the stall.'}</div>
         : <div className="track" aria-label={'Order status: ' + o.status}>{STEPS.map((s, i) => <div key={s} className={i <= step ? 'on' : ''}>{(isDelivery(o) ? STEP_LABEL_DELIVERY : STEP_LABEL)[s]}</div>)}</div>}
+      <EtaBanner order={o} />
       <div>
         {o.order_items.map((i) => <div className="irow" key={i.id}><span>{i.quantity}× {i.name}</span><span className="muted num">{money(i.price * i.quantity)}</span></div>)}
         {Number(o.delivery_fee) > 0 && <div className="irow"><span className="muted">Delivery fee</span><span className="muted num">{money(o.delivery_fee)}</span></div>}
         <div className="irow total"><span>Total</span><span className="price">{money(o.total)}</span></div>
       </div>
-      <p className="muted small">{isDelivery(o) ? `Delivery to ${o.delivery_address}` : 'Pickup'} · {o.pickup_time} · {o.payment_method}</p>
-      {o.status === 'Ready for Pickup' && <div className="note note-ok"><Icon name="check" />{isDelivery(o) ? `Your food is on its way to ${o.delivery_address}.` : `Your food is ready. Collect it at ${o.vendors?.location || 'the stall'}.`}</div>}
+      <p className="muted small">{isDelivery(o) ? `Delivery to ${o.delivery_zone}, ${o.delivery_address}` : 'Pickup'} · {o.payment_method}</p>
+      {o.status === 'Ready for Pickup' && !isDelivery(o) && <div className="note note-ok"><Icon name="check" />Collect it at {o.vendors?.location || 'the stall'}.</div>}
       <div className="row">
         {needsOnlinePay && !o.payment_claimed && <button className="btn btn-sm btn-primary" onClick={() => setPaying(true)}>I have paid</button>}
         {needsOnlinePay && o.payment_claimed && <span className="muted small">Waiting for the stall to confirm your payment.</span>}
+        {o.payment_proof && <details className="proofbox"><summary>Your receipt</summary><ProofImage path={o.payment_proof} /></details>}
         {o.status === 'Pending' && <button className="btn btn-sm btn-danger" disabled={busy} onClick={() => run(() => api.cancelMyOrder(o.id), 'Order cancelled')}>Cancel order</button>}
         {o.vendors?.whatsapp && <a className="btn btn-sm btn-wa" target="_blank" rel="noopener noreferrer" href={waLink(o.vendors.whatsapp, `Hi, this is about my order ${orderNo(o)} from Vendora.`)}><Icon name="wa" size={16} />Message stall</a>}
       </div>
       {paying && (
         <Modal title="Tell the stall you have paid" onClose={() => setPaying(false)}
-          footer={<><button className="btn" onClick={() => setPaying(false)}>Back</button><button className="btn btn-primary" disabled={busy} onClick={() => run(() => api.claimPayment(o.id, ref), 'Sent. The stall will confirm your payment.')}>Send to stall</button></>}>
+          footer={<><button className="btn" onClick={() => setPaying(false)}>Back</button><button className="btn btn-primary" disabled={busy} onClick={() => run(() => api.claimPayment(o.id, ref, proof), 'Sent. The stall will confirm your payment.')}>Send to stall</button></>}>
           <p>Pay {money(o.total)} to {o.vendors?.name} using {o.payment_method}. This does not mark the order as paid. The stall does that after checking the money arrived.</p>
           <PayInfo vendor={o.vendors} method={o.payment_method} delivery={isDelivery(o)} />
+          <div className="field">
+            <span className="field-l">Photo of your receipt (optional)</span>
+            <label className="btn btn-sm" style={{ alignSelf: 'flex-start', cursor: 'pointer' }}><Icon name="up" size={16} />{proof ? 'Change photo' : 'Upload receipt'}
+              <input type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; const small = await shrinkImage(f, 1200); setProof(small); setProofPrev(URL.createObjectURL(small)) }} /></label>
+            {proofPrev && <img className="proof-prev" src={proofPrev} alt="Your receipt" />}
+            <p className="field-h">A screenshot of the transfer helps the stall confirm faster.</p>
+          </div>
           <label className="field"><span className="field-l">Reference number (optional)</span><input className="input" value={ref} onChange={(e) => setRef(e.target.value)} /></label>
         </Modal>
       )}

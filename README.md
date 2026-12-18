@@ -73,3 +73,10 @@ Business owners open **Payments > QR and bank details** and upload their DuitNow
 ## Entry page
 
 `/` asks "student or business owner?" and sends people to the matching login. Logged-in students see the stall home page; logged-in business owners go straight to their dashboard.
+
+## Delivery by kolej, time estimates and payment proof
+
+- **Delivery fees per kolej:** Business Profile > Offer delivery. Tick each kolej the stall delivers to and set a fee and rider minutes for it. Students pick their kolej at checkout and pay that fee.
+- **Time estimates:** students no longer pick a time. The stall sets its usual preparing time; the estimate is preparing time plus rider minutes, shown as a window (for example 25-35 min) that counts down on My Orders. Once an order is ready, delivery shows "Driver is on the way" and pickup shows "Ready for pickup".
+- **Payment proof:** when a student taps "I have paid" they can attach a receipt photo. It is stored in a private `proofs` bucket; only that student and the stall can open it.
+- **Upgrading an existing database:** re-run `supabase/schema.sql`. It adds the new columns, replaces `place_order` and `claim_payment`, and creates the `proofs` bucket.

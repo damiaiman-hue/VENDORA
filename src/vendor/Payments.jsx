@@ -49,7 +49,7 @@ export default function VendorPayments() {
           {rows.length === 0 ? <Empty title={tab === 'unpaid' ? 'All paid up' : 'No paid orders yet'}>{tab === 'unpaid' ? 'Nothing to collect right now.' : 'Confirmed payments will show here.'}</Empty> : (
             <table><thead><tr><th>Student</th><th>Order</th><th>Method</th><th>Status</th><th className="r">Amount</th><th /></tr></thead><tbody>
               {rows.map((o) => (
-                <tr key={o.id}><td><b>{o.customer_name}</b></td><td className="num">{orderNo(o)}</td><td>{o.payment_method}</td><td><PayPill order={o} /></td><td className="r num"><b>{money(o.total)}</b></td>
+                <tr key={o.id}><td><b>{o.customer_name}</b></td><td className="num">{orderNo(o)}</td><td>{o.payment_method}</td><td><PayPill order={o} />{o.payment_proof && <span className="small" style={{ marginLeft: 6, color: 'var(--green)' }}>Receipt attached</span>}</td><td className="r num"><b>{money(o.total)}</b></td>
                   <td className="r">{o.payment_status === 'unpaid' ? <button className="btn btn-sm btn-primary" onClick={() => setPay(o.id)}><Icon name="check" size={16} />Confirm</button> : <span className="muted small">{o.payment_ref}</span>}</td></tr>
               ))}
             </tbody></table>)}
