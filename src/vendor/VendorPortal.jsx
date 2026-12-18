@@ -48,10 +48,16 @@ function Shell({ path }) {
       </aside>
       <div className="vscrim" onClick={() => setOpen(false)} />
       <div style={{ minWidth: 0 }}>
-        <div className="vtop"><button className="btn btn-icon" onClick={() => setOpen(true)} aria-label="Open menu"><Icon name="ham" /></button><b style={{ fontFamily: 'var(--serif)' }}>{vendor.name}</b></div>
+        <div className="vtop"><button className="menubtn" onClick={() => setOpen(true)} aria-label="Open menu"><Icon name="ham" />Menu</button><b className="vtop-name">{vendor.name}</b></div>
         <div className="vmain">
           {error && <div className="note note-err" style={{ marginBottom: 16 }}><Icon name="alert" />Could not refresh your data: {error}</div>}
           <Page />
+          <nav className="pagenav" aria-label="All sections">
+            <p className="eyebrow">Go to</p>
+            {NAV.map(([to, label], i) => (
+              <Link key={to} to={to} aria-current={path === to ? 'page' : undefined} onClick={() => window.scrollTo({ top: 0 })}><span className="n">{String(i + 1).padStart(2, '0')}.</span>{label}{badge[to] > 0 && <span className="badge">{badge[to]}</span>}</Link>
+            ))}
+          </nav>
         </div>
       </div>
     </div>

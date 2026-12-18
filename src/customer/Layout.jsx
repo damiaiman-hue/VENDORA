@@ -35,6 +35,12 @@ export default function CustomerLayout({ children }) {
       </header>
       <main className="container">{children}</main>
       <footer className="container foot">
+        <nav className="pagenav" aria-label="All sections">
+          <p className="eyebrow">Go to</p>
+          {[['/home', 'Home'], ['/explore', 'Explore Vendors'], ['/orders', 'My Orders'], ['/account', 'My Account'], ['/cart', 'Cart']].map(([to, label], i) => (
+            <Link key={to} to={to} onClick={() => window.scrollTo({ top: 0 })}><span className="n">{String(i + 1).padStart(2, '0')}.</span>{label}</Link>
+          ))}
+        </nav>
         <div className="row between">
           <span>VENDORA · UTM FOOD, ORDERED AHEAD</span>
           <Link to="/business/login">Food business? Business portal</Link>
