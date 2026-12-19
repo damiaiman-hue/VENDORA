@@ -188,8 +188,8 @@ export async function markRefunded(id) {
 }
 
 /* ---------- customer: orders ---------- */
-export async function placeOrder({ vendorId, items, method, note, fulfilment = 'pickup', address = '', zone = '' }) {
-  return unwrap(await supabase.rpc('place_order', { p_vendor: vendorId, p_items: items, p_method: method, p_note: note || '', p_fulfilment: fulfilment, p_address: address, p_zone: zone }))
+export async function placeOrder({ vendorId, items, method, note, fulfilment = 'pickup', address = '', zone = '', schedule = null }) {
+  return unwrap(await supabase.rpc('place_order', { p_vendor: vendorId, p_items: items, p_method: method, p_note: note || '', p_fulfilment: fulfilment, p_address: address, p_zone: zone, p_schedule: schedule }))
 }
 export async function listMyOrders() {
   return unwrap(
@@ -214,4 +214,33 @@ export async function proofUrl(path) {
 }
 export async function cancelMyOrder(id) {
   unwrap(await supabase.rpc('cancel_my_order', { p_order: id }))
+}
+
+/* ---------- notifications (written by database triggers; you only read them and mark them read) ---------- */
+export async function listNotifications() {
+  return unwrap(await supabase.from('notifications').select('*').order('created_at', { ascending: false }).limit(30))
+}
+export async function markNotificationsRead(ids) {
+  let q = supabase.from('notifications').update({ read: true }).eq('read', false)
+  if (ids?.length) q = q.in('id', ids)
+  unwrap(await q)
+}
+
+/* ---------- student favourites ---------- */
+export async function listFavourites() {
+  const [v, i] = await Promise.all([supabase.from('favourite_vendors').select('vendor_id'), supabase.from('favourite_items').select('menu_item_id')])
+  return { vendors: unwrap(v).map((r) => r.vendor_id), items: unwrap(i).map((r) => r.menu_item_id) }
+}
+export async function setFavouriteVendor(vendorId, on) {
+  const customer_id = await uid()
+  unwrap(on ? await supabase.from('favourite_vendors').upsert({ customer_id, vendor_id: vendorId }) : await supabase.from('favourite_vendors').delete().match({ customer_id, vendor_id: vendorId }))
+}
+export async function setFavouriteItem(itemId, on) {
+  const customer_id = await uid()
+  unwrap(on ? await supabase.from('favourite_items').upsert({ customer_id, menu_item_id: itemId }) : await supabase.from('favourite_items').delete().match({ customer_id, menu_item_id: itemId }))
+}
+export async function listFavouriteDishes() {
+  const { items } = await listFavourites()
+  if (!items.length) return []
+  return unwrap(await supabase.from('menu_public').select('*').in('id', items))
 }

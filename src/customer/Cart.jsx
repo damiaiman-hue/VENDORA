@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import * as api from '../lib/api.js'
 import { useAuth } from '../lib/auth.jsx'
 import { Link, useRouter } from '../lib/router.jsx'
 import { useLoad } from '../lib/hooks.js'
 import { Empty, Field, Icon, useToast } from '../lib/ui.jsx'
 import PayInfo from '../lib/PayInfo.jsx'
-import { money, payConfigured, PAY_METHODS, zoneShort } from '../lib/util.js'
+import { pickupChoices, money, payConfigured, PAY_METHODS, zoneShort } from '../lib/util.js'
 import { cartAdd, cartClear, cartSetQty, cartTotal, useCart } from './cart.js'
 
 export default function CartPage() {
@@ -21,6 +21,11 @@ export default function CartPage() {
   const vendor = useLoad(() => (cart.vendorId ? api.getVendor(cart.vendorId) : Promise.resolve(null)), [cart.vendorId])
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const [when, setWhen] = useState('asap')
+  const [slot, setSlot] = useState('')
+  const [tried, setTried] = useState(false)
+  const prep0 = Number(vendor.data?.prep_minutes) || 20
+  const choices = useMemo(() => pickupChoices(prep0), [prep0])
 
   if (!cart.lines.length)
     return <section className="section"><Empty title="Your cart is empty"><Link to="/explore">Find something to eat</Link></Empty></section>
@@ -36,14 +41,20 @@ export default function CartPage() {
   const grand = cartTotal(cart) + fee
   const methods = PAY_METHODS.filter((m) => payConfigured(vendor.data, m))
   const chosen = methods.includes(method) ? method : methods[0]
+  const later = !delivery && when === 'later'
+  const slotIso = slot && choices.some((c) => c.iso === slot) ? slot : choices[0]?.iso
+  const addressErr = delivery && address.trim().length < 3 ? 'Enter your block and room so the rider can find you.' : ''
+  const methodErr = !chosen ? 'This stall has not set up a payment method yet.' : ''
 
   async function place(e) {
     e.preventDefault()
-    setErr(''); setBusy(true)
+    setErr(''); setTried(true)
+    if (addressErr || methodErr) return
+    setBusy(true)
     try {
-      await api.placeOrder({ vendorId: cart.vendorId, items: cart.lines.map((l) => ({ menu_item_id: l.id, quantity: l.qty })), method: chosen, note, fulfilment: delivery ? 'delivery' : 'pickup', address, zone: zone?.name })
+      await api.placeOrder({ vendorId: cart.vendorId, items: cart.lines.map((l) => ({ menu_item_id: l.id, quantity: l.qty })), method: chosen, note, fulfilment: delivery ? 'delivery' : 'pickup', address, zone: zone?.name, schedule: later ? slotIso : null })
       cartClear()
-      toast('Order placed. The stall will confirm it shortly.')
+      toast('Order placed. Your collection number is on My Orders.')
       navigate('/orders')
     } catch (x) { setErr(x.message) } finally { setBusy(false) }
   }
@@ -71,18 +82,25 @@ export default function CartPage() {
           <div className="irow total"><span>Total</span><span className="price" style={{ fontSize: 20 }}>{money(grand)}</span></div>
         </div>
 
-        <form className="card form" onSubmit={place}>
+        <form className="card form" onSubmit={place} noValidate>
           <p className="eyebrow" style={{ margin: 0 }}>Checkout</p>
           <h3>{delivery ? 'Delivery and payment' : 'Pickup and payment'}</h3>
           {canDeliver && <div className="seg" role="group" aria-label="Pickup or delivery" style={{ alignSelf: 'flex-start' }}><button type="button" aria-pressed={mode === 'pickup'} onClick={() => setMode('pickup')}>Pickup</button><button type="button" aria-pressed={mode === 'delivery'} onClick={() => setMode('delivery')}>Delivery</button></div>}
           {!isCustomer && <div className="note"><Icon name="user" />Log in with a student account to place this order. <Link to="/login?next=/cart" className="btn btn-sm">Log in</Link></div>}
           {delivery && <Field label="Which kolej?"><select className="input" value={zone.name} onChange={(e) => setZoneName(e.target.value)}>{zones.map((z) => <option key={z.name} value={z.name}>{z.name} · {Number(z.fee) > 0 ? money(z.fee) : 'Free'}</option>)}</select></Field>}
-          {delivery && <Field label="Block and room" hint="So the rider can find you."><input className="input" required value={address} onChange={(e) => setAddress(e.target.value)} placeholder="e.g. Block B, Room 214" /></Field>}
-          <div className="eta"><Icon name="clock" size={22} /><div><b>{delivery ? 'Estimated delivery' : 'Ready for pickup in'} {prep + travel}–{prep + travel + 10} min</b><span>{delivery ? `About ${prep} min to prepare, then ${travel} min to ${zoneShort(zone.name)}.` : `The stall needs about ${prep} min to prepare your food.`}</span></div></div>
+          {delivery && <Field label="Block and room" hint="So the rider can find you." error={tried ? addressErr : ''}><input className="input" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="e.g. Block B, Room 214" /></Field>}
+          {!delivery && (
+            <div className="field">
+              <span className="field-l">When do you want it?</span>
+              <div className="seg" role="group" aria-label="Pickup timing" style={{ alignSelf: 'flex-start' }}><button type="button" aria-pressed={when === 'asap'} onClick={() => setWhen('asap')}>As soon as possible</button><button type="button" aria-pressed={when === 'later'} onClick={() => setWhen('later')}>Pick a time</button></div>
+              {later && <select className="input" aria-label="Pickup time" value={slotIso} onChange={(e) => setSlot(e.target.value)}>{choices.map((c) => <option key={c.iso} value={c.iso}>{c.label}</option>)}</select>}
+            </div>
+          )}
+          <div className="eta"><Icon name="clock" size={22} /><div><b>{later ? 'Pickup at ' + choices.find((c) => c.iso === slotIso)?.label : (delivery ? 'Estimated delivery' : 'Ready for pickup in')}{later ? '' : ' '} {prep + travel}–{prep + travel + 10} min</b><span>{delivery ? `About ${prep} min to prepare, then ${travel} min to ${zoneShort(zone.name)}.` : later ? `The stall will have it ready for you then. It needs about ${prep} min to prepare.` : `The stall needs about ${prep} min to prepare your food.`}</span></div></div>
           <Field label="How will you pay?">
             <select className="input" value={method} onChange={(e) => setMethod(e.target.value)}>{methods.map((m) => <option key={m}>{m}</option>)}</select>
           </Field>
-          <PayInfo vendor={vendor.data} method={chosen} delivery={delivery} />
+          {methodErr ? <div className="note note-err" role="alert"><Icon name="alert" />{methodErr}</div> : <PayInfo vendor={vendor.data} method={chosen} delivery={delivery} />}
           <Field label="Note for the stall (optional)"><textarea className="input" maxLength={300} placeholder="Less spicy, no egg…" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
           {err && <div className="note note-err" role="alert"><Icon name="alert" />{err}</div>}
           <button className="btn btn-primary btn-block" disabled={busy || !isCustomer}>{busy ? 'Placing order…' : `Place order · ${money(grand)}`}</button>

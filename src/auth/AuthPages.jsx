@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { emailError, hasErrors, nameError, passwordError, phoneError } from '../lib/validate.js'
 import * as api from '../lib/api.js'
 import { useAuth } from '../lib/auth.jsx'
 import { Link, useRouter } from '../lib/router.jsx'
@@ -41,11 +42,15 @@ export function LoginPage({ role }) {
   const [f, setF] = useState({ email: '', password: '' })
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const [tried, setTried] = useState(false)
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
+  const ve = tried ? { email: emailError(f.email), password: f.password ? '' : 'Enter your password.' } : {}
 
   async function submit(e) {
     e.preventDefault()
-    setErr(''); setBusy(true)
+    setErr(''); setTried(true)
+    if (emailError(f.email) || !f.password) return
+    setBusy(true)
     try {
       await api.signIn(f.email.trim(), f.password)
       const s = await api.getSession()
@@ -66,9 +71,9 @@ export function LoginPage({ role }) {
       blurb={vendor ? 'Manage orders, payments, stock and your menu in one dashboard.' : 'Pick a UTM stall, choose a pickup time and track your order.'}>
       <div><h2>{vendor ? 'Business login' : 'Student login'}</h2><p className="muted" style={{ marginTop: 6 }}>Welcome back. Enter your email and password.</p></div>
       <DemoHint role={role} fill={(a) => setF({ email: a.email, password: a.password })} />
-      <form className="form" onSubmit={submit}>
-        <Field label="Email"><input className="input" type="email" autoComplete="username" required value={f.email} onChange={set('email')} /></Field>
-        <Field label="Password"><input className="input" type="password" autoComplete="current-password" required value={f.password} onChange={set('password')} /></Field>
+      <form className="form" onSubmit={submit} noValidate>
+        <Field label="Email" error={ve.email}><input className="input" type="email" autoComplete="username" value={f.email} onChange={set('email')} /></Field>
+        <Field label="Password" error={ve.password}><input className="input" type="password" autoComplete="current-password" value={f.password} onChange={set('password')} /></Field>
         {err && <div className="note note-err" role="alert"><Icon name="alert" />{err}</div>}
         <button className="btn btn-primary btn-block" disabled={busy}>{busy ? 'Logging in…' : 'Log in'}</button>
       </form>
@@ -88,12 +93,14 @@ export function CustomerSignup() {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [done, setDone] = useState(false)
+  const [tried, setTried] = useState(false)
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
+  const ve = { fullName: nameError(f.fullName, 'full name'), email: emailError(f.email), password: passwordError(f.password), phone: phoneError(f.phone), whatsapp: same ? '' : phoneError(f.whatsapp, 'WhatsApp number') }
 
   async function submit(e) {
     e.preventDefault()
-    setErr('')
-    if (f.password.length < 6) return setErr('Use a password with at least 6 characters.')
+    setErr(''); setTried(true)
+    if (hasErrors(ve)) return setErr('Please fix the highlighted fields.')
     setBusy(true)
     try {
       const r = await api.signUpCustomer({ ...f, email: f.email.trim(), whatsapp: same ? f.phone : f.whatsapp })
@@ -114,13 +121,13 @@ export function CustomerSignup() {
         <>
           <div><h2>Create a student account</h2><p className="muted" style={{ marginTop: 6 }}>Vendors use your WhatsApp number to message you about your order.</p></div>
           <DemoHint role="customer" fill={() => navigate('/login')} />
-          <form className="form" onSubmit={submit}>
-            <Field label="Full name"><input className="input" required value={f.fullName} onChange={set('fullName')} /></Field>
-            <Field label="Email"><input className="input" type="email" required value={f.email} onChange={set('email')} /></Field>
-            <Field label="Password" hint="At least 6 characters"><input className="input" type="password" required value={f.password} onChange={set('password')} autoComplete="new-password" /></Field>
-            <Field label="Phone number"><input className="input" type="tel" required placeholder="012-345 6789" value={f.phone} onChange={set('phone')} /></Field>
+          <form className="form" onSubmit={submit} noValidate>
+            <Field label="Full name" error={tried && ve.fullName}><input className="input" value={f.fullName} onChange={set('fullName')} /></Field>
+            <Field label="Email" error={tried && ve.email}><input className="input" type="email" value={f.email} onChange={set('email')} /></Field>
+            <Field label="Password" hint="At least 8 characters, with a letter and a number" error={tried && ve.password}><input className="input" type="password" value={f.password} onChange={set('password')} autoComplete="new-password" /></Field>
+            <Field label="Phone number" error={tried && ve.phone}><input className="input" type="tel" placeholder="012-345 6789" value={f.phone} onChange={set('phone')} /></Field>
             <label className="check"><input type="checkbox" checked={same} onChange={(e) => setSame(e.target.checked)} />My WhatsApp number is the same</label>
-            {!same && <Field label="WhatsApp number"><input className="input" type="tel" required value={f.whatsapp} onChange={set('whatsapp')} /></Field>}
+            {!same && <Field label="WhatsApp number" error={tried && ve.whatsapp}><input className="input" type="tel" value={f.whatsapp} onChange={set('whatsapp')} /></Field>}
             {err && <div className="note note-err" role="alert"><Icon name="alert" />{err}</div>}
             <button className="btn btn-primary btn-block" disabled={busy}>{busy ? 'Creating account…' : 'Create account'}</button>
           </form>
@@ -141,12 +148,14 @@ export function VendorRegister() {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [done, setDone] = useState(null)
+  const [tried, setTried] = useState(false)
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
+  const ve = { businessName: nameError(f.businessName, 'business name'), ownerName: nameError(f.ownerName, "owner's name"), email: emailError(f.email), password: passwordError(f.password), phone: phoneError(f.phone), whatsapp: same ? '' : phoneError(f.whatsapp, 'WhatsApp number'), description: f.description.trim().length < 10 ? 'Tell students a little about your food (at least 10 characters).' : '' }
 
   async function submit(e) {
     e.preventDefault()
-    setErr('')
-    if (f.password.length < 6) return setErr('Use a password with at least 6 characters.')
+    setErr(''); setTried(true)
+    if (hasErrors(ve)) return setErr('Please fix the highlighted fields.')
     setBusy(true)
     try {
       const r = await api.signUpVendor({ ...f, email: f.email.trim(), whatsapp: same ? f.phone : f.whatsapp, logoFile: logo })
@@ -167,19 +176,19 @@ export function VendorRegister() {
         <>
           <div><h2>Register your business</h2><p className="muted" style={{ marginTop: 6 }}>Takes about two minutes. You can change everything later.</p></div>
           <DemoHint role="vendor" fill={() => navigate('/business/login')} />
-          <form className="form" onSubmit={submit}>
+          <form className="form" onSubmit={submit} noValidate>
             <ImagePicker round name={f.businessName} label="Upload logo" onPick={setLogo} />
-            <Field label="Business or warung name"><input className="input" required value={f.businessName} onChange={set('businessName')} /></Field>
-            <Field label="Owner's name"><input className="input" required value={f.ownerName} onChange={set('ownerName')} /></Field>
+            <Field label="Business or warung name" error={tried && ve.businessName}><input className="input" value={f.businessName} onChange={set('businessName')} /></Field>
+            <Field label="Owner's name" error={tried && ve.ownerName}><input className="input" value={f.ownerName} onChange={set('ownerName')} /></Field>
             <div className="grid2">
-              <Field label="Email"><input className="input" type="email" required value={f.email} onChange={set('email')} /></Field>
-              <Field label="Password" hint="At least 6 characters"><input className="input" type="password" required autoComplete="new-password" value={f.password} onChange={set('password')} /></Field>
+              <Field label="Email" error={tried && ve.email}><input className="input" type="email" value={f.email} onChange={set('email')} /></Field>
+              <Field label="Password" hint="At least 8 characters, with a letter and a number" error={tried && ve.password}><input className="input" type="password" autoComplete="new-password" value={f.password} onChange={set('password')} /></Field>
             </div>
-            <Field label="Phone number"><input className="input" type="tel" required placeholder="012-345 6789" value={f.phone} onChange={set('phone')} /></Field>
+            <Field label="Phone number" error={tried && ve.phone}><input className="input" type="tel" placeholder="012-345 6789" value={f.phone} onChange={set('phone')} /></Field>
             <label className="check"><input type="checkbox" checked={same} onChange={(e) => setSame(e.target.checked)} />WhatsApp number is the same as my phone</label>
-            {!same && <Field label="WhatsApp number"><input className="input" type="tel" required value={f.whatsapp} onChange={set('whatsapp')} /></Field>}
+            {!same && <Field label="WhatsApp number" error={tried && ve.whatsapp}><input className="input" type="tel" value={f.whatsapp} onChange={set('whatsapp')} /></Field>}
             <Field label="Location in UTM"><select className="input" value={f.location} onChange={set('location')}>{UTM_LOCATIONS.map((l) => <option key={l}>{l}</option>)}</select></Field>
-            <Field label="Business description"><textarea className="input" required placeholder="What do you sell? What are you known for?" value={f.description} onChange={set('description')} /></Field>
+            <Field label="Business description" error={tried && ve.description}><textarea className="input" placeholder="What do you sell? What are you known for?" value={f.description} onChange={set('description')} /></Field>
             {err && <div className="note note-err" role="alert"><Icon name="alert" />{err}</div>}
             <button className="btn btn-primary btn-block" disabled={busy}>{busy ? 'Creating your business…' : 'Register your business'}</button>
           </form>

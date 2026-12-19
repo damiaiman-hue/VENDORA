@@ -1,7 +1,7 @@
 import { useAuth } from '../lib/auth.jsx'
 import { Link } from '../lib/router.jsx'
 import { Avatar, Empty, Icon, PayPill, Pill, StatusPill } from '../lib/ui.jsx'
-import { isDelivery, isToday, money, orderNo, stockState, timeOf } from '../lib/util.js'
+import { isDelivery, isToday, money, orderNo, salesSummary, stockState, timeOf } from '../lib/util.js'
 import { useVendorData } from './data.jsx'
 
 export default function VendorOverview() {
@@ -13,6 +13,8 @@ export default function VendorOverview() {
   const pending = orders.filter((o) => o.status === 'Pending').length
   const unpaid = orders.filter((o) => o.status !== 'Cancelled' && o.payment_status === 'unpaid')
   const low = inventory.filter((i) => stockState(i) !== 'ok')
+  const sum = salesSummary(orders)
+  const bestMax = sum.best[0]?.qty || 1
 
   return (
     <div className="stack" style={{ gap: 32 }}>
@@ -27,6 +29,18 @@ export default function VendorOverview() {
         <Link to="/business/payments" className={'stat' + (unpaid.length ? ' warn' : '')} style={{ textDecoration: 'none', color: 'inherit' }}><span>Unpaid orders</span><b className="num">{unpaid.length}</b><small>{money(unpaid.reduce((a, o) => a + Number(o.total), 0))} to collect</small></Link>
         <Link to="/business/inventory" className={'stat' + (low.length ? ' warn' : '')} style={{ textDecoration: 'none', color: 'inherit' }}><span>Low-stock alerts</span><b className="num">{low.length}</b><small>{low.length ? low.slice(0, 2).map((i) => i.name).join(', ') : 'All stocked up'}</small></Link>
       </div>
+      <section className="pagegrid">
+        <div className="card">
+          <div className="row between" style={{ marginBottom: 8 }}><h3>Sales summary</h3><Link to="/business/reports" className="small">Full report</Link></div>
+          <div className="irow"><span>Today</span><span className="num"><b>{money(sum.today.total)}</b> <span className="muted small">· {sum.today.count} orders</span></span></div>
+          <div className="irow"><span>Last 7 days</span><span className="num"><b>{money(sum.week.total)}</b> <span className="muted small">· {sum.week.count} orders</span></span></div>
+          <div className="irow total"><span>{sum.monthName} so far</span><span className="num"><b>{money(sum.month.total)}</b> <span className="muted small">· {sum.month.count} orders</span></span></div>
+        </div>
+        <div className="card">
+          <div className="row between" style={{ marginBottom: 8 }}><h3>Best sellers in {sum.monthName}</h3></div>
+          {sum.best.length === 0 ? <p className="muted">No sales yet this month.</p> : sum.best.slice(0, 4).map((b) => <div className="hbar" key={b.name}><span className="ellip">{b.name}</span><span className="t"><i style={{ width: (b.qty / bestMax) * 100 + '%' }} /></span><b className="num">{b.qty}</b></div>)}
+        </div>
+      </section>
       <section>
         <div className="row between" style={{ marginBottom: 12 }}><h2>Latest orders</h2><Link to="/business/orders">View all</Link></div>
         <div className="card card-flush list">

@@ -84,12 +84,40 @@ export function etaInfo(o, now = Date.now()) {
   if (o.status === 'Completed') return { title: dlv ? 'Delivered' : 'Collected', sub: 'Enjoy your meal!', done: true }
   if (o.status === 'Ready for Pickup')
     return dlv ? { title: 'Driver is on the way', sub: `Arriving in about ${Math.max(2, o.travel_minutes || 10)} min` } : { title: 'Ready for pickup', sub: 'Come and collect it at the stall', done: true }
+  if (o.scheduled_for && !dlv) return { title: o.status === 'Pending' ? 'Waiting for the stall to accept' : 'Your order is booked', sub: 'Pickup at ' + fmtWhen(o.scheduled_for), scheduled: true }
   const el = (now - new Date(o.created_at).getTime()) / 60000
   const title = o.status === 'Pending' ? 'Waiting for the stall to accept' : 'Preparing your food'
   if (el >= o.eta_max) return { title, sub: 'Any minute now' }
   const lo = Math.max(0, Math.round(o.eta_min - el))
   const hi = Math.max(lo + 5, Math.round(o.eta_max - el))
   return { title, sub: `${dlv ? 'Arriving' : 'Ready'} in ${lo}–${hi} min` }
+}
+export const fmtClock = (iso) => new Date(iso).toLocaleTimeString('en-MY', { hour: 'numeric', minute: '2-digit' })
+export const fmtWhen = (iso) => {
+  const d = new Date(iso), t = new Date()
+  const day = d.toDateString() === t.toDateString() ? 'Today' : d.toDateString() === new Date(t.getTime() + 864e5).toDateString() ? 'Tomorrow' : d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+  return day + ', ' + fmtClock(iso)
+}
+// Later-pickup choices, every 15 minutes, starting after the stall's preparing time (until 9 PM, or tomorrow morning).
+export function pickupChoices(prepMinutes = 20) {
+  const out = []
+  const t = new Date(Date.now() + (prepMinutes + 5) * 60000)
+  t.setMinutes(Math.ceil(t.getMinutes() / 15) * 15, 0, 0)
+  while (out.length < 20 && t.getHours() >= 7 && t.getHours() < 21 && t.toDateString() === new Date().toDateString()) { out.push({ iso: t.toISOString(), label: 'Today, ' + fmtClock(t) }); t.setMinutes(t.getMinutes() + 15) }
+  if (out.length < 4) { const m = new Date(); m.setDate(m.getDate() + 1); m.setHours(8, 0, 0, 0); for (let i = 0; i < 9; i++) { out.push({ iso: m.toISOString(), label: 'Tomorrow, ' + fmtClock(m) }); m.setMinutes(m.getMinutes() + 30) } }
+  return out
+}
+// Sales totals and best sellers, not counting cancelled orders. "Month" means since the 1st of this calendar month.
+export function salesSummary(orders, now = new Date()) {
+  const live = orders.filter((o) => o.status !== 'Cancelled')
+  const startDay = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const startWeek = new Date(startDay.getTime() - 6 * 864e5)
+  const startMonth = new Date(now.getFullYear(), now.getMonth(), 1)
+  const sum = (from) => { const l = live.filter((o) => new Date(o.created_at) >= from); return { total: l.reduce((a, o) => a + Number(o.total), 0), count: l.length } }
+  const counts = {}
+  live.filter((o) => new Date(o.created_at) >= startMonth).forEach((o) => o.order_items.forEach((i) => { const c = (counts[i.name] ||= { qty: 0, revenue: 0 }); c.qty += i.quantity; c.revenue += i.quantity * Number(i.price) }))
+  const best = Object.entries(counts).map(([name, c]) => ({ name, ...c })).sort((a, b) => b.qty - a.qty)
+  return { today: sum(startDay), week: sum(startWeek), month: sum(startMonth), best, monthName: now.toLocaleDateString('en-GB', { month: 'long' }) }
 }
 export const isDelivery = (o) => o.fulfilment === 'delivery'
 // Delivery orders reuse the same stages with friendlier words.

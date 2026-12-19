@@ -3,7 +3,7 @@ import { Empty, Spinner } from '../lib/ui.jsx'
 import { isToday, money } from '../lib/util.js'
 import { useVendorData } from './data.jsx'
 
-const PERIODS = [['daily', 'Daily'], ['weekly', 'Weekly'], ['monthly', 'Monthly']]
+const PERIODS = [['daily', 'Today'], ['weekly', 'Last 7 days'], ['monthly', 'This month']]
 
 export default function VendorReports() {
   const { orders, loading } = useVendorData()
@@ -12,7 +12,7 @@ export default function VendorReports() {
   if (loading) return <Spinner />
 
   const now = new Date()
-  const days = period === 'daily' ? 1 : period === 'weekly' ? 7 : 30
+  const days = period === 'daily' ? 1 : period === 'weekly' ? 7 : now.getDate()   // monthly = this calendar month so far
   const from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1))
   const inRange = orders.filter((o) => new Date(o.created_at) >= from)
   const live = inRange.filter((o) => o.status !== 'Cancelled')

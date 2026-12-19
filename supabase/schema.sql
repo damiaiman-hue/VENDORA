@@ -125,6 +125,27 @@ alter table public.orders add column if not exists fulfilment text not null defa
 alter table public.orders add column if not exists delivery_address text not null default '';
 alter table public.orders add column if not exists delivery_fee numeric(6,2) not null default 0;
 
+-- ============ COLLECTION NUMBER, SCHEDULED PICKUP ============
+-- A short unique code (like K7F2) the student shows at the stall. Ambiguous characters (0/O, 1/I) are left out.
+create or replace function public.gen_collection_code() returns text
+language plpgsql as $$
+declare chars text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; code text; i int;
+begin
+  perform pg_advisory_xact_lock(7001);          -- one at a time, so two orders can never get the same code
+  loop
+    code := '';
+    for i in 1..4 loop code := code || substr(chars, 1 + floor(random() * length(chars))::int, 1); end loop;
+    exit when not exists (select 1 from public.orders where collection_code = code);
+  end loop;
+  return code;
+end $$;
+alter table public.orders add column if not exists collection_code text;
+alter table public.orders add column if not exists scheduled_for timestamptz;     -- optional later pickup time chosen by the student
+alter table public.orders alter column collection_code set default public.gen_collection_code();
+update public.orders set collection_code = public.gen_collection_code() where collection_code is null;
+alter table public.orders alter column collection_code set not null;
+create unique index if not exists idx_orders_collection_code on public.orders(collection_code);
+
 create index if not exists idx_orders_vendor on public.orders(vendor_id, created_at desc);
 create index if not exists idx_orders_customer on public.orders(customer_id, created_at desc);
 create index if not exists idx_menu_vendor on public.menu_items(vendor_id);
@@ -237,7 +258,8 @@ create policy "payment events read" on public.payment_events for select to authe
 -- Student places an order. Prices and availability are read from the database, never trusted from the browser.
 drop function if exists public.place_order(uuid, jsonb, text, text, text);
 drop function if exists public.place_order(uuid, jsonb, text, text, text, text, text);
-create or replace function public.place_order(p_vendor uuid, p_items jsonb, p_method text, p_note text default '', p_fulfilment text default 'pickup', p_address text default '', p_zone text default '')
+drop function if exists public.place_order(uuid, jsonb, text, text, text, text, text, timestamptz);
+create or replace function public.place_order(p_vendor uuid, p_items jsonb, p_method text, p_note text default '', p_fulfilment text default 'pickup', p_address text default '', p_zone text default '', p_schedule timestamptz default null)
 returns uuid language plpgsql security definer set search_path = public as $$
 declare
   uid uuid := auth.uid();
@@ -255,19 +277,24 @@ begin
   if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then raise exception 'Your cart is empty'; end if;
   if p_method not in ('DuitNow QR','Online Banking (FPX)','Touch ''n Go eWallet','Cash on pickup') then raise exception 'Choose a payment method'; end if;
   if p_fulfilment not in ('pickup','delivery') then raise exception 'Choose pickup or delivery'; end if;
+  if p_schedule is not null then
+    if p_fulfilment <> 'pickup' then raise exception 'Scheduling is only available for pickup'; end if;
+    if p_schedule < now() + make_interval(mins => v.prep_minutes - 2) then raise exception 'Choose a pickup time at least % minutes from now', v.prep_minutes; end if;
+    if p_schedule > now() + interval '36 hours' then raise exception 'Pickup can be scheduled up to 36 hours ahead'; end if;
+  end if;
   if p_fulfilment = 'delivery' then
     if not v.offers_delivery then raise exception '% does not offer delivery', v.name; end if;
-    if coalesce(trim(p_address),'') = '' then raise exception 'Enter your room or block'; end if;
+    if length(trim(coalesce(p_address,''))) < 3 then raise exception 'Enter your room or block'; end if;
     select z into zone from jsonb_array_elements(v.delivery_zones) as t(z) where z->>'name' = p_zone limit 1;
     if zone is null then raise exception '% does not deliver to that kolej', v.name; end if;
     dfee := coalesce((zone->>'fee')::numeric, 0);
     dmin := coalesce((zone->>'minutes')::int, 10);
   end if;
 
-  insert into public.orders (vendor_id, customer_id, customer_name, customer_phone, customer_whatsapp, payment_method, note, fulfilment, delivery_address, delivery_zone, delivery_fee, travel_minutes, eta_min, eta_max)
+  insert into public.orders (vendor_id, customer_id, customer_name, customer_phone, customer_whatsapp, payment_method, note, fulfilment, delivery_address, delivery_zone, delivery_fee, travel_minutes, eta_min, eta_max, scheduled_for)
   values (p_vendor, uid, prof.full_name, prof.phone, prof.whatsapp, p_method, left(coalesce(p_note,''), 300), p_fulfilment,
           case when p_fulfilment = 'delivery' then left(trim(p_address), 200) else '' end,
-          case when p_fulfilment = 'delivery' then p_zone else '' end, dfee, dmin, v.prep_minutes + dmin, v.prep_minutes + dmin + 10)
+          case when p_fulfilment = 'delivery' then p_zone else '' end, dfee, dmin, v.prep_minutes + dmin, v.prep_minutes + dmin + 10, p_schedule)
   returning id into oid;
 
   for it in select * from jsonb_array_elements(p_items) loop
@@ -281,6 +308,9 @@ begin
   end loop;
 
   update public.orders set total = tot + dfee where id = oid;
+  perform public.notify((select owner_id from public.vendors where id = p_vendor), 'new_order',
+    'New order VD-' || (select order_no from public.orders where id = oid),
+    prof.full_name || ' · RM ' || to_char(tot + dfee, 'FM999990.00') || ' · ' || p_fulfilment || ' · collection ' || (select collection_code from public.orders where id = oid), '/business/orders');
   return oid;
 end $$;
 
@@ -359,13 +389,13 @@ begin
   if not found then raise exception 'Only orders the vendor has not confirmed yet can be cancelled'; end if;
 end $$;
 
-revoke all on function public.place_order(uuid, jsonb, text, text, text, text, text) from public, anon;
+revoke all on function public.place_order(uuid, jsonb, text, text, text, text, text, timestamptz) from public, anon;
 revoke all on function public.set_order_status(uuid, text) from public, anon;
 revoke all on function public.confirm_payment(uuid, text, text) from public, anon;
 revoke all on function public.mark_refunded(uuid) from public, anon;
 revoke all on function public.claim_payment(uuid, text, text) from public, anon;
 revoke all on function public.cancel_my_order(uuid) from public, anon;
-grant execute on function public.place_order(uuid, jsonb, text, text, text, text, text) to authenticated;
+grant execute on function public.place_order(uuid, jsonb, text, text, text, text, text, timestamptz) to authenticated;
 grant execute on function public.set_order_status(uuid, text) to authenticated;
 grant execute on function public.confirm_payment(uuid, text, text) to authenticated;
 grant execute on function public.mark_refunded(uuid) to authenticated;
@@ -397,3 +427,106 @@ create policy "proofs read" on storage.objects for select to authenticated
   using (bucket_id = 'proofs' and (
     (storage.foldername(name))[1] = auth.uid()::text
     or exists (select 1 from public.orders o where o.payment_proof = storage.objects.name and public.owns_vendor(o.vendor_id))));
+
+-- ============ FAVOURITES (students) ============
+create table if not exists public.favourite_vendors (
+  customer_id uuid not null references public.profiles(id) on delete cascade,
+  vendor_id uuid not null references public.vendors(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (customer_id, vendor_id)
+);
+create table if not exists public.favourite_items (
+  customer_id uuid not null references public.profiles(id) on delete cascade,
+  menu_item_id uuid not null references public.menu_items(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (customer_id, menu_item_id)
+);
+alter table public.favourite_vendors enable row level security;
+alter table public.favourite_items enable row level security;
+drop policy if exists "fav vendors own" on public.favourite_vendors;
+create policy "fav vendors own" on public.favourite_vendors for all to authenticated
+  using (customer_id = auth.uid()) with check (customer_id = auth.uid() and public.my_role() = 'customer');
+drop policy if exists "fav items own" on public.favourite_items;
+create policy "fav items own" on public.favourite_items for all to authenticated
+  using (customer_id = auth.uid()) with check (customer_id = auth.uid() and public.my_role() = 'customer');
+
+-- ============ NOTIFICATIONS ============
+-- Written only by the database (functions and triggers below). Users can read their own and mark them read.
+create table if not exists public.notifications (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  kind text not null,
+  title text not null,
+  body text not null default '',
+  link text not null default '',
+  read boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_notifications_user on public.notifications(user_id, created_at desc);
+alter table public.notifications enable row level security;
+drop policy if exists "notifications read own" on public.notifications;
+create policy "notifications read own" on public.notifications for select to authenticated using (user_id = auth.uid());
+drop policy if exists "notifications mark read" on public.notifications;
+create policy "notifications mark read" on public.notifications for update to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+revoke update on public.notifications from authenticated;
+grant update (read) on public.notifications to authenticated;     -- the only thing a user may change
+
+-- Internal helper (not callable from the browser).
+create or replace function public.notify(p_user uuid, p_kind text, p_title text, p_body text default '', p_link text default '')
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if p_user is not null then
+    insert into public.notifications (user_id, kind, title, body, link) values (p_user, p_kind, p_title, left(p_body, 300), p_link);
+  end if;
+end $$;
+revoke all on function public.notify(uuid, text, text, text, text) from public, anon, authenticated;
+
+-- Order changes tell the other side.
+create or replace function public.orders_notify() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare owner uuid; ono text := 'VD-' || new.order_no;
+begin
+  select owner_id into owner from public.vendors where id = new.vendor_id;
+  if new.status is distinct from old.status then
+    if new.status = 'Cancelled' then
+      if auth.uid() = new.customer_id then
+        perform public.notify(owner, 'order_cancelled', ono || ' was cancelled', new.customer_name || ' cancelled this order.', '/business/orders');
+      else
+        perform public.notify(new.customer_id, 'order_cancelled', 'Order ' || ono || ' was cancelled', 'The stall cancelled your order.', '/orders');
+      end if;
+    elsif new.status = 'Confirmed' then
+      perform public.notify(new.customer_id, 'order_confirmed', 'Order ' || ono || ' confirmed', 'The stall accepted your order. Collection number ' || new.collection_code || '.', '/orders');
+    elsif new.status = 'Ready for Pickup' then
+      perform public.notify(new.customer_id, 'order_ready',
+        case when new.fulfilment = 'delivery' then 'Your order is on the way' else 'Your order is ready for pickup' end,
+        ono || ' · collection number ' || new.collection_code, '/orders');
+    end if;
+  end if;
+  if new.payment_claimed and not old.payment_claimed then
+    perform public.notify(owner, 'payment_sent', new.customer_name || ' says they paid', ono || ' · RM ' || to_char(new.total, 'FM999990.00') || case when new.payment_proof is not null then ' · receipt attached' else '' end, '/business/payments');
+  end if;
+  if new.payment_status = 'paid' and old.payment_status is distinct from 'paid' then
+    perform public.notify(new.customer_id, 'payment_confirmed', 'Payment confirmed', ono || ' is marked paid.', '/orders');
+  end if;
+  return new;
+end $$;
+drop trigger if exists orders_notify on public.orders;
+create trigger orders_notify after update on public.orders for each row execute function public.orders_notify();
+
+-- Stock going low (or out) tells the business owner once, at the moment it crosses the line.
+create or replace function public.inventory_notify() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare owner uuid;
+begin
+  if new.quantity < old.quantity and (
+       (new.quantity <= new.reorder_level and old.quantity > old.reorder_level) or (new.quantity <= 0 and old.quantity > 0)) then
+    select owner_id into owner from public.vendors where id = new.vendor_id;
+    perform public.notify(owner, 'low_stock',
+      case when new.quantity <= 0 then new.name || ' is out of stock' else 'Low stock: ' || new.name end,
+      trim(to_char(new.quantity, 'FM999990.###')) || ' ' || new.unit || ' left (alert at ' || trim(to_char(new.reorder_level, 'FM999990.###')) || ').', '/business/inventory');
+  end if;
+  return new;
+end $$;
+drop trigger if exists inventory_notify on public.inventory_items;
+create trigger inventory_notify after update of quantity on public.inventory_items for each row execute function public.inventory_notify();

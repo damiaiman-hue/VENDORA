@@ -2,12 +2,14 @@ import { useMemo, useState } from 'react'
 import * as api from '../lib/api.js'
 import { useLoad } from '../lib/hooks.js'
 import { Link, useRouter } from '../lib/router.jsx'
-import { Avatar, Empty, ErrorNote, Icon, Modal, Pill, Spinner } from '../lib/ui.jsx'
+import { Avatar, Empty, ErrorNote, HeartButton, Icon, Modal, Pill, Spinner } from '../lib/ui.jsx'
 import { money, UTM_LOCATIONS } from '../lib/util.js'
+import { useFavourites } from './favState.jsx'
 import { cartAdd, cartCount, cartSetQty, cartTotal, useCart } from './cart.js'
 
-function VendorCard({ v }) {
+function VendorCard({ v, fav }) {
   return (
+    <div className="vcard-wrap">
     <Link to={'/shop/' + v.id} className="vcard">
       <Avatar src={v.logo_url} name={v.name} size={56} />
       <div className="grow">
@@ -17,11 +19,14 @@ function VendorCard({ v }) {
         <div className="row" style={{ gap: 6 }}>{v.is_open ? <Pill tone="green">Open</Pill> : <Pill>Closed</Pill>}<Pill tone="orange">Pickup</Pill>{v.offers_delivery && <Pill tone="orange">Delivery</Pill>}</div>
       </div>
     </Link>
+    <HeartButton on={fav.isVendor(v.id)} label={v.name} onClick={() => fav.toggle('vendor', v.id)} />
+    </div>
   )
 }
 
 export function HomePage() {
   const { navigate } = useRouter()
+  const fav = useFavourites()
   const [q, setQ] = useState('')
   const { data, loading, error, reload } = useLoad(() => api.listVendors(), [])
   return (
@@ -39,7 +44,7 @@ export function HomePage() {
         <div className="row between" style={{ marginBottom: 16 }}><div><p className="eyebrow">Directory</p><h2>Stalls on Vendora</h2></div><Link to="/explore">See all</Link></div>
         {loading ? <Spinner /> : error ? <ErrorNote onRetry={reload}>{error}</ErrorNote>
           : data.length === 0 ? <Empty title="No stalls yet">Food businesses appear here as soon as they register.</Empty>
-          : <div className="vgrid">{data.slice(0, 6).map((v) => <VendorCard key={v.id} v={v} />)}</div>}
+          : <div className="vgrid">{data.slice(0, 6).map((v) => <VendorCard key={v.id} v={v} fav={fav} />)}</div>}
       </section>
       <section className="section">
         <p className="eyebrow">How it works</p><h2 style={{ marginBottom: 16 }}>Three steps to lunch</h2>
@@ -54,6 +59,7 @@ export function HomePage() {
 }
 
 export function ExplorePage() {
+  const fav = useFavourites()
   const { query } = useRouter()
   const [q, setQ] = useState(query.get('q') || '')
   const [loc, setLoc] = useState('All')
@@ -74,13 +80,14 @@ export function ExplorePage() {
       </div>
       {loading ? <Spinner /> : error ? <ErrorNote onRetry={reload}>{error}</ErrorNote>
         : list.length === 0 ? <Empty title="No stalls found">{data.length ? 'Try a different search or location.' : 'No business has registered yet.'}</Empty>
-        : <div className="vgrid">{list.map((v) => <VendorCard key={v.id} v={v} />)}</div>}
+        : <div className="vgrid">{list.map((v) => <VendorCard key={v.id} v={v} fav={fav} />)}</div>}
     </section>
   )
 }
 
 export function ShopPage({ id }) {
   const { navigate } = useRouter()
+  const fav = useFavourites()
   const cart = useCart()
   const [swap, setSwap] = useState(null)
   const vendor = useLoad(() => api.getVendor(id), [id])
@@ -106,7 +113,7 @@ export function ShopPage({ id }) {
       <div className="shop-head">
         <Avatar src={v.logo_url} name={v.name} size={84} />
         <div className="grow">
-          <h1>{v.name}</h1>
+          <h1>{v.name} <HeartButton on={fav.isVendor(v.id)} label={v.name} onClick={() => fav.toggle('vendor', v.id)} /></h1>
           <p className="muted row" style={{ gap: 6, marginTop: 4 }}><Icon name="pin" size={15} />{v.location || 'UTM'}</p>
           <p style={{ marginTop: 8, maxWidth: '60ch' }}>{v.description}</p>
         </div>
@@ -125,7 +132,7 @@ export function ShopPage({ id }) {
                 <div className={'mitem' + (m.orderable ? '' : ' off')} key={m.id}>
                   {m.image_url ? <img src={m.image_url} alt="" /> : <span className="mimg"><Icon name="menu" size={26} /></span>}
                   <div className="grow">
-                    <b>{m.name}</b>
+                    <b>{m.name}</b><HeartButton on={fav.isItem(m.id)} label={m.name} onClick={() => fav.toggle('item', m.id)} />
                     {m.description && <p className="muted small">{m.description}</p>}
                     <p className="price">{money(m.price)} {!m.orderable && <Pill>Sold out</Pill>}</p>
                   </div>

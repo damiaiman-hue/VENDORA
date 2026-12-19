@@ -6,6 +6,7 @@ import { CustomerSignup, FullPageLoading, LoginPage, RoleChooser } from './auth/
 import CustomerLayout from './customer/Layout.jsx'
 import { ExplorePage, HomePage, ShopPage } from './customer/Discover.jsx'
 import CartPage from './customer/Cart.jsx'
+import FavouritesPage from './customer/Favourites.jsx'
 import MyOrdersPage from './customer/MyOrders.jsx'
 import AccountPage from './customer/Account.jsx'
 import VendorPortal from './vendor/VendorPortal.jsx'
@@ -23,6 +24,7 @@ function CustomerSite({ path }) {
       <CustomerLayout>
         {shop ? <ShopPage key={shop.id} id={shop.id} />
           : path === '/explore' ? <ExplorePage />
+          : path === '/favourites' ? <FavouritesPage />
           : path === '/cart' ? <CartPage />
           : path === '/orders' ? <MyOrdersPage />
           : path === '/account' ? <AccountPage />
@@ -52,7 +54,7 @@ export default function App() {
   if (api.mode === 'supabase' && !api.isConfigured) return <SetupNeeded />
   return (
     <>
-      {api.mode === 'local' && <div className="preview-bar"><b>Preview mode.</b> Accounts and orders are saved in this browser only. The real app stores them in Supabase.</div>}
+      {api.mode === 'local' && <div className="preview-bar"><b>Preview mode.</b> Everything here is stored only in this browser on this device. It is not shared with other devices or people, and clearing your browser data erases it. Accounts and data persist across devices only when the app is connected to Supabase.</div>}
       <AuthProvider><Router><Routes /></Router></AuthProvider>
     </>
   )

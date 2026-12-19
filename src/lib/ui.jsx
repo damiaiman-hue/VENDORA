@@ -17,7 +17,7 @@ const PATHS = {
   plus: 'M12 5v14M5 12h14', minus: 'M5 12h14', x: 'M18 6 6 18M6 6l12 12', check: 'M20 6 9 17l-5-5',
   edit: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',
   trash: 'M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6',
-  ham: 'M3 12h18M3 6h18M3 18h18', pin: 'M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12zM12 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
+  ham: 'M3 12h18M3 6h18M3 18h18', bell: 'M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0', heart: 'M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z', redo: 'M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5', pin: 'M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12zM12 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
   clock: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 6v6l4 2', alert: 'M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01',
   wa: 'M7.9 20A9 9 0 1 0 4 16.1L2 22z', up: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12',
   arrow: 'M5 12h14M12 5l7 7-7 7', store: 'M3 9l1-5h16l1 5M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M5 12v8h14v-8',
@@ -40,8 +40,21 @@ export const Empty = ({ title, children }) => (
   <div className="empty"><strong>{title}</strong>{children && <p>{children}</p>}</div>
 )
 
-export function Field({ label, hint, children }) {
-  return <label className="field"><span className="field-l">{label}</span>{children}{hint && <span className="field-h">{hint}</span>}</label>
+export function Field({ label, hint, error, children }) {
+  return <label className={'field' + (error ? ' bad' : '')}><span className="field-l">{label}</span>{children}{error ? <span className="field-e" role="alert"><Icon name="alert" size={14} />{error}</span> : hint && <span className="field-h">{hint}</span>}</label>
+}
+
+// A clear yes/no question before anything that is hard to undo.
+export function ConfirmDialog({ title, children, confirmLabel = 'Confirm', cancelLabel = 'Go back', danger, busy, onConfirm, onCancel }) {
+  return (
+    <Modal title={title} onClose={onCancel} footer={<><button className="btn" onClick={onCancel} disabled={busy}>{cancelLabel}</button><button className={'btn ' + (danger ? 'btn-solid-danger' : 'btn-primary')} onClick={onConfirm} disabled={busy}>{busy ? 'Please wait…' : confirmLabel}</button></>}>
+      <div className="stack" style={{ gap: 8 }}>{children}</div>
+    </Modal>
+  )
+}
+
+export function HeartButton({ on, onClick, label }) {
+  return <button type="button" className={'heart' + (on ? ' on' : '')} aria-pressed={on} aria-label={(on ? 'Remove from favourites: ' : 'Add to favourites: ') + label} title={on ? 'Saved to favourites' : 'Save to favourites'} onClick={onClick}><Icon name="heart" size={18} /></button>
 }
 
 export function Avatar({ src, name, size = 40 }) {

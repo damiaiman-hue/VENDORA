@@ -2,15 +2,20 @@ import { useState } from 'react'
 import * as api from '../lib/api.js'
 import { Empty, Field, Icon, Modal, Pill, Spinner, Switch, useToast } from '../lib/ui.jsx'
 import { qty, stockState } from '../lib/util.js'
+import { hasErrors, nameError, qtyError } from '../lib/validate.js'
 import { useVendorData } from './data.jsx'
 
 function ItemModal({ item, onClose, onDone }) {
   const toast = useToast()
   const [f, setF] = useState(item || { name: '', kind: 'ingredient', unit: 'kg', quantity: 10, reorder_level: 3, available: true })
   const [busy, setBusy] = useState(false)
+  const [tried, setTried] = useState(false)
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
+  const ve = { name: nameError(f.name, 'item name'), unit: f.unit.trim() ? '' : 'Enter a unit, for example kg or pcs.', quantity: qtyError(f.quantity, 'current stock'), reorder_level: qtyError(f.reorder_level, 'low-stock level') }
   async function save(e) {
-    e.preventDefault(); setBusy(true)
+    e.preventDefault(); setTried(true)
+    if (hasErrors(ve)) return
+    setBusy(true)
     try {
       await api.saveInventoryItem({ ...f, quantity: Number(f.quantity), reorder_level: Number(f.reorder_level) })
       toast(item ? 'Item updated' : `${f.name} added to inventory`); onDone(); onClose()
@@ -18,13 +23,13 @@ function ItemModal({ item, onClose, onDone }) {
   }
   return (
     <Modal title={item ? 'Edit inventory item' : 'Add food item or ingredient'} onClose={onClose}>
-      <form className="form" onSubmit={save}>
-        <Field label="Name"><input className="input" required value={f.name} onChange={set('name')} placeholder="e.g. Rice, Chicken, Teh tarik mix" /></Field>
+      <form className="form" onSubmit={save} noValidate>
+        <Field label="Name" error={tried && ve.name}><input className="input" value={f.name} onChange={set('name')} placeholder="e.g. Rice, Chicken, Teh tarik mix" /></Field>
         <div className="grid2">
           <Field label="Type"><select className="input" value={f.kind} onChange={set('kind')}><option value="ingredient">Ingredient</option><option value="ready">Ready-made food or drink</option></select></Field>
-          <Field label="Unit"><input className="input" required value={f.unit} onChange={set('unit')} list="units" /><datalist id="units"><option>kg</option><option>g</option><option>L</option><option>pcs</option><option>btl</option><option>sachet</option></datalist></Field>
-          <Field label="Current stock"><input className="input" type="number" min="0" step="any" required value={f.quantity} onChange={set('quantity')} /></Field>
-          <Field label="Low-stock alert at"><input className="input" type="number" min="0" step="any" required value={f.reorder_level} onChange={set('reorder_level')} /></Field>
+          <Field label="Unit" error={tried && ve.unit}><input className="input" value={f.unit} onChange={set('unit')} list="units" /><datalist id="units"><option>kg</option><option>g</option><option>L</option><option>pcs</option><option>btl</option><option>sachet</option></datalist></Field>
+          <Field label="Current stock" error={tried && ve.quantity}><input className="input" type="number" min="0" step="any" value={f.quantity} onChange={set('quantity')} /></Field>
+          <Field label="Low-stock alert at" hint="You get a notification when stock drops to this level." error={tried && ve.reorder_level}><input className="input" type="number" min="0" step="any" value={f.reorder_level} onChange={set('reorder_level')} /></Field>
         </div>
         <button className="btn btn-primary" disabled={busy}>{busy ? 'Saving…' : item ? 'Save changes' : 'Add to inventory'}</button>
       </form>

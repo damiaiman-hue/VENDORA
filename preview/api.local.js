@@ -90,7 +90,7 @@ const STUDENTS = ['Nur Aisyah binti Rahman', 'Muhammad Haziq Iskandar', 'Lim Wei
 const METHODS = ['DuitNow QR', 'Online Banking (FPX)', "Touch 'n Go eWallet", 'Cash on pickup']
 
 async function seed() {
-  const d = { users: [], profiles: [], vendors: [], inventory: [], menu: [], recipes: [], orders: [], items: [], events: [], seq: 1000 }
+  const d = { users: [], profiles: [], vendors: [], inventory: [], menu: [], recipes: [], orders: [], items: [], events: [], seq: 1000, notifications: [], favV: [], favI: [] }
   db = d
   const addUser = async (email, pw, role, full_name, phone) => {
     const id = uuid(), salt = uuid()
@@ -140,6 +140,12 @@ async function seed() {
       if (o.status === 'Pending' && i === 0) o.payment_claimed = o.payment_method !== 'Cash on pickup'
     })
   }
+  // demo notifications: start clean, then add what an owner would genuinely have waiting
+  d.notifications = []
+  for (const v of d.vendors) {
+    d.orders.filter((o) => o.vendor_id === v.id && o.status === 'Pending').forEach((o) => notify(v.owner_id, 'new_order', orderLabel(o) ? 'New order ' + orderLabel(o) : '', `${o.customer_name} · RM ${o.total.toFixed(2)} · ${o.fulfilment} · collection ${o.collection_code}`, '/business/orders'))
+    d.inventory.filter((i) => i.vendor_id === v.id && Number(i.quantity) <= Number(i.reorder_level)).forEach((i) => notify(v.owner_id, 'low_stock', Number(i.quantity) <= 0 ? i.name + ' is out of stock' : 'Low stock: ' + i.name, `${i.quantity} ${i.unit} left (alert at ${i.reorder_level}).`, '/business/inventory'))
+  }
   return d
 }
 
@@ -155,7 +161,7 @@ function etaFor(vendorId, zone) {
 }
 function rawOrder(customerId, vendorId, lines, method, created_at, opts = {}) {
   const p = db.profiles.find((x) => x.id === customerId)
-  const o = { id: uuid(), order_no: ++db.seq, vendor_id: vendorId, customer_id: customerId, customer_name: p.full_name, customer_phone: p.phone, customer_whatsapp: p.whatsapp, status: 'Pending', pickup_time: 'ASAP', ...etaFor(vendorId, opts.zone), payment_method: method, payment_status: 'unpaid', payment_claimed: false, payment_ref: null, paid_at: null, note: '', fulfilment: opts.delivery ? 'delivery' : 'pickup', delivery_address: opts.delivery || '', delivery_zone: opts.delivery ? opts.zone.name : '', delivery_fee: opts.delivery ? opts.zone.fee : 0, payment_proof: null, total: 0, stock_deducted: null, created_at }
+  const o = { id: uuid(), order_no: ++db.seq, vendor_id: vendorId, customer_id: customerId, customer_name: p.full_name, customer_phone: p.phone, customer_whatsapp: p.whatsapp, status: 'Pending', pickup_time: 'ASAP', collection_code: genCode(), scheduled_for: null, ...etaFor(vendorId, opts.zone), payment_method: method, payment_status: 'unpaid', payment_claimed: false, payment_ref: null, paid_at: null, note: '', fulfilment: opts.delivery ? 'delivery' : 'pickup', delivery_address: opts.delivery || '', delivery_zone: opts.delivery ? opts.zone.name : '', delivery_fee: opts.delivery ? opts.zone.fee : 0, payment_proof: null, total: 0, stock_deducted: null, created_at }
   lines.forEach((l) => {
     const m = db.menu.find((x) => x.id === l.id)
     db.items.push({ id: uuid(), order_id: o.id, menu_item_id: m.id, name: m.name, price: m.price, quantity: l.quantity })
@@ -172,25 +178,62 @@ function markPaid(o, at, method, ref) {
   db.events.push({ id: uuid(), order_id: o.id, vendor_id: o.vendor_id, kind: 'payment', amount: o.total, method: o.payment_method, reference: o.payment_ref, created_at: at })
 }
 // STOCK RULE: deduct once when first Confirmed (or later); return stock on Pending/Cancelled.
-function applyStatus(o, status) {
+/* ---------- notifications, collection codes, favourites (mirror schema.sql) ---------- */
+function notify(userId, kind, title, body = '', link = '') {
+  if (!userId) return
+  db.notifications.push({ id: uuid(), user_id: userId, kind, title, body: body.slice(0, 300), link, read: false, created_at: new Date().toISOString() })
+}
+const ownerOf = (vendorId) => db.vendors.find((v) => v.id === vendorId)?.owner_id
+const orderLabel = (o) => 'VD-' + o.order_no
+function genCode() {
+  const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+  for (;;) {
+    let c = ''
+    for (let i = 0; i < 4; i++) c += chars[Math.floor(Math.random() * chars.length)]
+    if (!db.orders.some((o) => o.collection_code === c)) return c
+  }
+}
+// Same crossing rule as the database trigger: tell the owner once when stock drops to its alert level, or to zero.
+function lowStockCheck(item, before) {
+  const now = Number(item.quantity)
+  if (now < before && ((now <= item.reorder_level && before > item.reorder_level) || (now <= 0 && before > 0))) {
+    notify(ownerOf(item.vendor_id), 'low_stock', now <= 0 ? item.name + ' is out of stock' : 'Low stock: ' + item.name, `${now} ${item.unit} left (alert at ${item.reorder_level}).`, '/business/inventory')
+  }
+}
+function migrate() {
+  let changed = false
+  for (const k of ['notifications', 'favV', 'favI']) if (!db[k]) { db[k] = []; changed = true }
+  db.orders.forEach((o) => { if (!o.collection_code) { o.collection_code = genCode(); changed = true } })
+  if (changed) persist()
+}
+function applyStatus(o, status, byCustomer = false) {
+  const was = o.status
   const want = ['Confirmed', 'Preparing', 'Ready for Pickup', 'Completed'].includes(status)
   if (want && !o.stock_deducted) {
     const need = {}
     db.items.filter((i) => i.order_id === o.id).forEach((it) => db.recipes.filter((r) => r.menu_item_id === it.menu_item_id).forEach((r) => { need[r.inventory_item_id] = (need[r.inventory_item_id] || 0) + r.quantity * it.quantity }))
     const short = Object.entries(need).filter(([id, q]) => db.inventory.find((i) => i.id === id).quantity < q - 1e-9).map(([id]) => db.inventory.find((i) => i.id === id).name)
     if (short.length) throw new Error('Not enough stock: ' + short.join(', '))
-    Object.entries(need).forEach(([id, q]) => { const i = db.inventory.find((x) => x.id === id); i.quantity = +(i.quantity - q).toFixed(3) })
+    Object.entries(need).forEach(([id, q]) => { const i = db.inventory.find((x) => x.id === id); const before = i.quantity; i.quantity = +(i.quantity - q).toFixed(3); lowStockCheck(i, before) })
     o.stock_deducted = need
   } else if (!want && o.stock_deducted) {
     Object.entries(o.stock_deducted).forEach(([id, q]) => { const i = db.inventory.find((x) => x.id === id); if (i) i.quantity = +(i.quantity + q).toFixed(3) })
     o.stock_deducted = null
   }
   o.status = status
+  if (status !== was) {
+    if (status === 'Cancelled') {
+      if (byCustomer) notify(ownerOf(o.vendor_id), 'order_cancelled', orderLabel(o) + ' was cancelled', o.customer_name + ' cancelled this order.', '/business/orders')
+      else notify(o.customer_id, 'order_cancelled', 'Order ' + orderLabel(o) + ' was cancelled', 'The stall cancelled your order.', '/orders')
+    } else if (status === 'Confirmed') notify(o.customer_id, 'order_confirmed', 'Order ' + orderLabel(o) + ' confirmed', 'The stall accepted your order. Collection number ' + o.collection_code + '.', '/orders')
+    else if (status === 'Ready for Pickup') notify(o.customer_id, 'order_ready', o.fulfilment === 'delivery' ? 'Your order is on the way' : 'Your order is ready for pickup', orderLabel(o) + ' · collection number ' + o.collection_code, '/orders')
+  }
 }
 
 const ready = (async () => {
   try { db = JSON.parse(localStorage.getItem(KEY)) } catch { db = null }
   if (!db) { db = await seed(); persist() }
+  migrate()
   try { session = localStorage.getItem(SKEY) } catch { session = null }
   if (session && !db.profiles.find((p) => p.id === session)) session = null
 })()
@@ -210,7 +253,7 @@ const save = (r) => { persist(); return r }
 async function createAccount(email, password, role, full_name, phone, whatsapp) {
   await ready
   email = email.trim().toLowerCase()
-  if (password.length < 6) throw new Error('Password should be at least 6 characters.')
+  if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) throw new Error('Use at least 8 characters with a letter and a number.')
   if (db.users.find((u) => u.email === email)) throw new Error('That email is already registered. Try logging in.')
   const id = uuid(), salt = uuid()
   db.users.push({ id, email, salt, hash: await hashPw(password, salt) })
@@ -246,7 +289,7 @@ export async function getSession() {
 }
 export async function updatePassword(password) {
   await ready
-  if (password.length < 6) throw new Error('Password should be at least 6 characters.')
+  if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) throw new Error('Use at least 8 characters with a letter and a number.')
   const u = db.users.find((x) => x.id === session)
   u.salt = uuid(); u.hash = await hashPw(password, u.salt); persist()
 }
@@ -298,10 +341,12 @@ export async function saveInventoryItem(item) {
   const v = await vendorCtx()
   let i = item.id && db.inventory.find((x) => x.id === item.id && x.vendor_id === v.id)
   if (!i) { i = { id: uuid(), vendor_id: v.id, available: true }; db.inventory.push(i) }
+  const before = Number(i.quantity ?? Infinity)
   Object.assign(i, { name: item.name, kind: item.kind, unit: item.unit, quantity: item.quantity, reorder_level: item.reorder_level })
+  if (Number.isFinite(before)) lowStockCheck(i, before)
   persist()
 }
-export async function setStock(id, quantity) { const v = await vendorCtx(); const i = db.inventory.find((x) => x.id === id && x.vendor_id === v.id); if (i) i.quantity = quantity; persist() }
+export async function setStock(id, quantity) { const v = await vendorCtx(); const i = db.inventory.find((x) => x.id === id && x.vendor_id === v.id); if (i) { const before = Number(i.quantity); i.quantity = quantity; lowStockCheck(i, before) } persist() }
 export async function setInventoryAvailable(id, available) { const v = await vendorCtx(); const i = db.inventory.find((x) => x.id === id && x.vendor_id === v.id); if (i) i.available = available; persist() }
 export async function deleteInventoryItem(id) { const v = await vendorCtx(); db.inventory = db.inventory.filter((i) => !(i.id === id && i.vendor_id === v.id)); db.recipes = db.recipes.filter((r) => r.inventory_item_id !== id); persist() }
 export async function listVendorOrders() { const v = await vendorCtx(); return db.orders.filter((o) => o.vendor_id === v.id).sort((a, b) => b.created_at.localeCompare(a.created_at)).map(withItems) }
@@ -312,7 +357,8 @@ export async function confirmPayment(id, method, ref) {
   const o = await ownOrder(id)
   if (o.status === 'Cancelled') throw new Error('This order was cancelled')
   if (o.payment_status === 'paid') throw new Error('This order is already marked as paid')
-  markPaid(o, new Date().toISOString(), method, ref && ref.trim()); persist()
+  markPaid(o, new Date().toISOString(), method, ref && ref.trim())
+  notify(o.customer_id, 'payment_confirmed', 'Payment confirmed', orderLabel(o) + ' is marked paid.', '/orders'); persist()
 }
 export async function markRefunded(id) {
   const o = await ownOrder(id)
@@ -323,7 +369,7 @@ export async function markRefunded(id) {
 }
 
 /* ---------- customer ---------- */
-export async function placeOrder({ vendorId, items, method, note, fulfilment = 'pickup', address = '', zone = '' }) {
+export async function placeOrder({ vendorId, items, method, note, fulfilment = 'pickup', address = '', zone = '', schedule = null }) {
   await ready
   const p = myProfile()
   if (!p) throw new Error('Please log in first')
@@ -333,9 +379,15 @@ export async function placeOrder({ vendorId, items, method, note, fulfilment = '
   if (!v.is_open) throw new Error(`${v.name} is not taking orders right now`)
   if (!items?.length) throw new Error('Your cart is empty')
   if (!METHODS.includes(method)) throw new Error('Choose a payment method')
+  if (schedule) {
+    const t = new Date(schedule).getTime()
+    if (fulfilment !== 'pickup') throw new Error('Scheduling is only available for pickup')
+    if (!(t >= Date.now() + ((v.prep_minutes || 20) - 2) * 60000)) throw new Error(`Choose a pickup time at least ${v.prep_minutes || 20} minutes from now`)
+    if (t > Date.now() + 36 * 3600000) throw new Error('Pickup can be scheduled up to 36 hours ahead')
+  }
   if (fulfilment === 'delivery') {
     if (!v.offers_delivery) throw new Error(`${v.name} does not offer delivery`)
-    if (!address.trim()) throw new Error('Enter your room or block')
+    if (address.trim().length < 3) throw new Error('Enter your room or block')
     var zoneObj = (v.delivery_zones || []).find((z) => z.name === zone)
     if (!zoneObj) throw new Error(`${v.name} does not deliver to that kolej`)
   }
@@ -348,6 +400,8 @@ export async function placeOrder({ vendorId, items, method, note, fulfilment = '
   })
   const o = rawOrder(session, vendorId, lines, method, new Date().toISOString(), fulfilment === 'delivery' ? { delivery: address.trim().slice(0, 200), zone: zoneObj } : {})
   o.note = (note || '').slice(0, 300)
+  if (schedule) o.scheduled_for = new Date(schedule).toISOString()
+  notify(v.owner_id, 'new_order', 'New order ' + orderLabel(o), `${o.customer_name} · RM ${o.total.toFixed(2)} · ${o.fulfilment} · collection ${o.collection_code}`, '/business/orders')
   return save(o.id)
 }
 export async function listMyOrders() {
@@ -363,11 +417,47 @@ export async function claimPayment(id, ref, proofFile) {
   await ready
   const o = db.orders.find((x) => x.id === id && x.customer_id === session && x.payment_status === 'unpaid' && x.status !== 'Cancelled')
   if (!o) throw new Error('Order not found')
-  o.payment_claimed = true; if (ref && ref.trim()) o.payment_ref = ref.trim(); if (proofFile) o.payment_proof = await readFile(proofFile); persist()
+  const was = o.payment_claimed
+  o.payment_claimed = true; if (ref && ref.trim()) o.payment_ref = ref.trim(); if (proofFile) o.payment_proof = await readFile(proofFile)
+  if (!was) notify(ownerOf(o.vendor_id), 'payment_sent', o.customer_name + ' says they paid', `${orderLabel(o)} · RM ${o.total.toFixed(2)}${o.payment_proof ? ' · receipt attached' : ''}`, '/business/payments')
+  persist()
 }
 export async function cancelMyOrder(id) {
   await ready
   const o = db.orders.find((x) => x.id === id && x.customer_id === session && x.status === 'Pending')
   if (!o) throw new Error('Only orders the vendor has not confirmed yet can be cancelled')
-  o.status = 'Cancelled'; persist()
+  applyStatus(o, 'Cancelled', true); persist()
+}
+
+/* ---------- notifications ---------- */
+export async function listNotifications() {
+  await ready
+  if (!session) throw new Error('Please log in first')
+  return clone(db.notifications.filter((n) => n.user_id === session).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 30))
+}
+export async function markNotificationsRead(ids) {
+  await ready
+  db.notifications.forEach((n) => { if (n.user_id === session && (!ids?.length || ids.includes(n.id))) n.read = true })
+  persist()
+}
+
+/* ---------- student favourites ---------- */
+const studentCtx = async () => { await ready; const p = myProfile(); if (!p || p.role !== 'customer') throw new Error('Log in with a student account to use favourites'); return session }
+export async function listFavourites() {
+  const me = await studentCtx()
+  return { vendors: db.favV.filter((f) => f.customer_id === me).map((f) => f.vendor_id), items: db.favI.filter((f) => f.customer_id === me).map((f) => f.menu_item_id) }
+}
+export async function setFavouriteVendor(vendorId, on) {
+  const me = await studentCtx()
+  db.favV = db.favV.filter((f) => !(f.customer_id === me && f.vendor_id === vendorId))
+  if (on) db.favV.push({ customer_id: me, vendor_id: vendorId }); persist()
+}
+export async function setFavouriteItem(itemId, on) {
+  const me = await studentCtx()
+  db.favI = db.favI.filter((f) => !(f.customer_id === me && f.menu_item_id === itemId))
+  if (on) db.favI.push({ customer_id: me, menu_item_id: itemId }); persist()
+}
+export async function listFavouriteDishes() {
+  const { items } = await listFavourites()
+  return clone(db.menu.filter((m) => items.includes(m.id)).map((m) => ({ ...m, orderable: orderable(m) })))
 }

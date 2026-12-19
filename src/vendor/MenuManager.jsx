@@ -2,6 +2,7 @@ import { useState } from 'react'
 import * as api from '../lib/api.js'
 import { Empty, Field, Icon, ImagePicker, Modal, Pill, Spinner, Switch, useToast } from '../lib/ui.jsx'
 import { menuStatus, money, qty } from '../lib/util.js'
+import { hasErrors, nameError, priceError } from '../lib/validate.js'
 import { useVendorData } from './data.jsx'
 
 function MenuModal({ item, inventory, onClose, onDone }) {
@@ -9,11 +10,15 @@ function MenuModal({ item, inventory, onClose, onDone }) {
   const [f, setF] = useState(item ? { ...item, price: String(item.price) } : { name: '', description: '', category: 'Mains', price: '', available: true, image_url: null, recipe: [] })
   const [file, setFile] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [tried, setTried] = useState(false)
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
+  const ve = { name: nameError(f.name, 'item name'), price: priceError(f.price), category: f.category.trim() ? '' : 'Enter a category, for example Rice or Drinks.', recipe: f.recipe.some((r) => !(Number(r.quantity) > 0)) ? 'Each ingredient needs a quantity above 0, or remove it.' : '' }
   const setRecipe = (recipe) => setF({ ...f, recipe })
 
   async function save(e) {
-    e.preventDefault(); setBusy(true)
+    e.preventDefault(); setTried(true)
+    if (hasErrors(ve)) return
+    setBusy(true)
     try {
       let image_url = f.image_url
       if (file) image_url = await api.uploadImage(file, 'menu')
@@ -24,12 +29,12 @@ function MenuModal({ item, inventory, onClose, onDone }) {
   }
   return (
     <Modal wide title={item ? 'Edit menu item' : 'Add menu item'} onClose={onClose}>
-      <form className="form" onSubmit={save}>
+      <form className="form" onSubmit={save} noValidate>
         <ImagePicker name={f.name} preview={f.image_url} onPick={setFile} />
         <div className="grid2">
-          <Field label="Item name"><input className="input" required value={f.name} onChange={set('name')} /></Field>
-          <Field label="Price (RM)"><input className="input" type="number" min="0" step="0.10" required value={f.price} onChange={set('price')} /></Field>
-          <Field label="Category"><input className="input" required value={f.category} onChange={set('category')} placeholder="Rice, Drinks, Snacks…" /></Field>
+          <Field label="Item name" error={tried && ve.name}><input className="input" value={f.name} onChange={set('name')} /></Field>
+          <Field label="Price (RM)" error={tried && ve.price}><input className="input" type="number" min="0" step="0.10" value={f.price} onChange={set('price')} /></Field>
+          <Field label="Category" error={tried && ve.category}><input className="input" value={f.category} onChange={set('category')} placeholder="Rice, Drinks, Snacks…" /></Field>
           <Field label="Availability"><select className="input" value={f.available ? '1' : '0'} onChange={(e) => setF({ ...f, available: e.target.value === '1' })}><option value="1">Available</option><option value="0">Unavailable</option></select></Field>
         </div>
         <Field label="Description"><textarea className="input" value={f.description} onChange={set('description')} /></Field>
@@ -46,6 +51,7 @@ function MenuModal({ item, inventory, onClose, onDone }) {
             </div>
           ))}
           <button type="button" className="btn btn-sm" disabled={!inventory.length} onClick={() => setRecipe([...f.recipe, { inventory_item_id: inventory[0].id, quantity: 1 }])}><Icon name="plus" size={14} />Add ingredient</button>
+          {tried && ve.recipe && <span className="field-e" role="alert"><Icon name="alert" size={14} />{ve.recipe}</span>}
           {!inventory.length && <p className="field-h" style={{ marginTop: 8 }}>Add ingredients in Inventory first to link them here.</p>}
         </div>
         <button className="btn btn-primary" disabled={busy}>{busy ? 'Saving…' : item ? 'Save changes' : 'Add to menu'}</button>

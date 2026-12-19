@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import * as api from '../lib/api.js'
-import { Avatar, Empty, ErrorNote, Field, Icon, Modal, PayPill, Pill, Spinner, StatusPill, useToast } from '../lib/ui.jsx'
+import { Avatar, ConfirmDialog, Empty, ErrorNote, Field, Icon, Modal, PayPill, Pill, Spinner, StatusPill, useToast } from '../lib/ui.jsx'
 import ProofImage from '../lib/ProofImage.jsx'
-import { etaText, isDelivery, money, nextLabel, orderNo, zoneShort, PAY_METHODS, phoneShow, STATUSES, timeOf, waLink, dayOf } from '../lib/util.js'
+import { etaText, fmtWhen, fmtClock, isDelivery, money, nextLabel, orderNo, zoneShort, PAY_METHODS, phoneShow, STATUSES, timeOf, waLink, dayOf } from '../lib/util.js'
 import { useAuth } from '../lib/auth.jsx'
 import { useVendorData } from './data.jsx'
 
@@ -35,6 +35,7 @@ function OrderModal({ id, onClose }) {
   const toast = useToast()
   const [pay, setPay] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [askCancel, setAskCancel] = useState(false)
   const o = orders.find((x) => x.id === id)
   if (!o) return null
   const first = o.customer_name.split(' ')[0]
@@ -55,7 +56,7 @@ function OrderModal({ id, onClose }) {
   const next = nextLabel(o)
   return (
     <Modal wide title={`Order ${orderNo(o)}`} onClose={onClose}>
-      <div className="row" style={{ gap: 6 }}><Pill tone="orange">{dlv ? 'Delivery' : 'Pickup'}</Pill><StatusPill status={o.status} delivery={dlv} /><PayPill order={o} /></div>
+      <div className="row" style={{ gap: 6 }}><span className="collect sm" title="Collection number"><small>Collection no.</small><b>{o.collection_code}</b></span><Pill tone="orange">{dlv ? 'Delivery' : 'Pickup'}</Pill><StatusPill status={o.status} delivery={dlv} /><PayPill order={o} /></div>
       <div className="row" style={{ flexWrap: 'nowrap' }}>
         <Avatar name={o.customer_name} size={44} />
         <div style={{ minWidth: 0 }}><b>{o.customer_name}</b><div className="muted small">{phoneShow(wa)} · {dayOf(o.created_at)}, {timeOf(o.created_at)}</div></div>
@@ -72,7 +73,7 @@ function OrderModal({ id, onClose }) {
       </div>
       {o.payment_proof && <div><p className="eyebrow">Payment proof from student</p><ProofImage path={o.payment_proof} /></div>}
       <div className="facts">
-        <div><p className="eyebrow">Estimate</p><b>{etaText(o)}</b></div>
+        {o.scheduled_for ? <div><p className="eyebrow">Booked pickup</p><b>{fmtWhen(o.scheduled_for)}</b></div> : <div><p className="eyebrow">Estimate</p><b>{etaText(o)}</b></div>}
         {dlv && <div><p className="eyebrow">Deliver to</p><b>{zoneShort(o.delivery_zone)} · {o.delivery_address}</b></div>}
         <div><p className="eyebrow">Payment</p><b>{o.payment_method}</b></div>
         <div><p className="eyebrow">Reference</p><b>{o.payment_ref || 'Not confirmed'}</b></div>
@@ -82,9 +83,15 @@ function OrderModal({ id, onClose }) {
       <div className="row" style={{ gap: 8 }}>
         {next && <button className="btn btn-primary" disabled={busy} onClick={() => status(next[0])}>{next[1]}<Icon name="arrow" size={16} /></button>}
         {o.status !== 'Cancelled' && o.payment_status === 'unpaid' && <button className="btn" onClick={() => setPay(true)}><Icon name="check" size={16} />Confirm payment</button>}
-        <select className="input" style={{ width: 'auto', maxWidth: '100%' }} aria-label="Change status" value={o.status} disabled={busy} onChange={(e) => status(e.target.value)}>{STATUSES.map((st) => <option key={st}>{st}</option>)}</select>
+        <select className="input" style={{ width: 'auto', maxWidth: '100%' }} aria-label="Change status" value={o.status} disabled={busy} onChange={(e) => (e.target.value === 'Cancelled' ? setAskCancel(true) : status(e.target.value))}>{STATUSES.map((st) => <option key={st}>{st}</option>)}</select>
       </div>
       {pay && <ConfirmPaymentModal order={o} onClose={() => setPay(false)} onDone={reload} />}
+      {askCancel && (
+        <ConfirmDialog title="Cancel this order?" danger confirmLabel="Yes, cancel order" cancelLabel="Keep order" busy={busy} onCancel={() => setAskCancel(false)}
+          onConfirm={async () => { await status('Cancelled'); setAskCancel(false) }}>
+          <p>This tells {first} the order is cancelled{o.stock_deducted ? ' and puts the used ingredients back into your stock' : ''}.{o.payment_status === 'paid' ? ' They have already paid, so you will need to refund them.' : ''}</p>
+        </ConfirmDialog>
+      )}
     </Modal>
   )
 }
@@ -96,20 +103,23 @@ export default function VendorOrders() {
   const { orders, loading, error, reload } = useVendorData()
   const [tab, setTab] = useState('active')
   const [open, setOpen] = useState(null)
-  const list = orders.filter((o) => inTab(o, tab))
+  const [q, setQ] = useState('')
+  const needle = q.trim().toLowerCase()
+  const list = orders.filter((o) => inTab(o, tab) && (!needle || `${o.customer_name} ${orderNo(o)} ${o.collection_code}`.toLowerCase().includes(needle)))
   return (
     <div className="stack">
       <div className="vhead"><div><p className="eyebrow">NO. 02 · <b>ORDERS</b></p><h1>Orders</h1><p className="sub">Students' orders arrive here. Open one to update it or message the student.</p></div></div>
       {error && <ErrorNote onRetry={reload}>{error}</ErrorNote>}
+      <label className="searchbox"><Icon name="search" size={16} /><input className="input" type="search" placeholder="Search by name, order or collection number" aria-label="Search orders" value={q} onChange={(e) => setQ(e.target.value)} /></label>
       <div className="tabs" role="group" aria-label="Order status">{TABS.map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}<small>{orders.filter((o) => inTab(o, k)).length}</small></button>)}</div>
       <div className="card card-flush list">
-        {loading ? <Spinner /> : list.length === 0 ? <Empty title="Nothing here">No orders in this tab.</Empty>
+        {loading ? <Spinner /> : list.length === 0 ? <Empty title="Nothing here">{needle ? 'No orders match your search.' : 'No orders in this tab.'}</Empty>
           : list.map((o) => (
             <button key={o.id} className="lrow" onClick={() => setOpen(o.id)}>
-              <div className="who"><Avatar name={o.customer_name} size={40} /><span><b>{o.customer_name}</b><span className="muted small">{orderNo(o)} · {isDelivery(o) ? 'delivery to ' + zoneShort(o.delivery_zone) : 'pickup'}</span></span></div>
+              <div className="who"><Avatar name={o.customer_name} size={40} /><span><b>{o.customer_name}</b><span className="muted small">{orderNo(o)} · <b className="code">{o.collection_code}</b> · {isDelivery(o) ? 'delivery to ' + zoneShort(o.delivery_zone) : o.scheduled_for ? 'pickup ' + fmtClock(o.scheduled_for) : 'pickup'}</span></span></div>
               <span className="items">{o.order_items.map((i) => `${i.quantity}× ${i.name}`).join(', ')}</span>
               <b className="amt">{money(o.total)}</b>
-              <span className="pills">{isDelivery(o) && <Pill tone="orange">Delivery</Pill>}<PayPill order={o} /><StatusPill status={o.status} delivery={isDelivery(o)} /></span>
+              <span className="pills">{isDelivery(o) && <Pill tone="orange">Delivery</Pill>}{o.scheduled_for && <Pill tone="amber">Booked</Pill>}<PayPill order={o} /><StatusPill status={o.status} delivery={isDelivery(o)} /></span>
             </button>
           ))}
       </div>

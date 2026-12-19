@@ -2,8 +2,10 @@ import { useState } from 'react'
 import * as api from '../lib/api.js'
 import { useAuth } from '../lib/auth.jsx'
 import { Link, useRouter } from '../lib/router.jsx'
-import { ErrorNote, Field, ImagePicker, Switch, useToast } from '../lib/ui.jsx'
+import { ErrorNote, Field, Icon, ImagePicker, Switch, useToast } from '../lib/ui.jsx'
 import { KOLEJ, UTM_LOCATIONS } from '../lib/util.js'
+import StorageNote from '../lib/StorageNote.jsx'
+import { hasErrors, minutesError, nameError, passwordError, phoneError } from '../lib/validate.js'
 
 export function VendorProfile() {
   const { vendor, refresh } = useAuth()
@@ -13,16 +15,20 @@ export function VendorProfile() {
   const [file, setFile] = useState(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const [tried, setTried] = useState(false)
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
+  const zoneErr = Object.entries(zones).map(([k, z]) => (Number(z.fee) >= 0 && z.fee !== '' ? minutesError(z.minutes, 1, 60) && `${k}: ${minutesError(z.minutes, 1, 60)}` : `${k}: enter a fee (use 0 for free).`)).find(Boolean) || ''
+  const ve = { name: nameError(f.name, 'business name'), phone: phoneError(f.phone), whatsapp: phoneError(f.whatsapp, 'WhatsApp number'), prep: minutesError(f.prep_minutes, 5, 180), zones: f.offers_delivery ? (Object.keys(zones).length === 0 ? 'Pick at least one kolej you deliver to, or switch delivery off.' : zoneErr) : '' }
   async function save(e) {
-    e.preventDefault(); setErr(''); setBusy(true)
+    e.preventDefault(); setErr(''); setTried(true)
+    if (hasErrors(ve)) return setErr('Please fix the highlighted fields.')
+    setBusy(true)
     try {
       const patch = {
         ...f,
         prep_minutes: Math.min(180, Math.max(5, Math.round(Number(f.prep_minutes) || 20))),
         delivery_zones: KOLEJ.filter((k) => zones[k]).map((k) => ({ name: k, fee: Math.max(0, Number(zones[k].fee) || 0), minutes: Math.min(60, Math.max(1, Math.round(Number(zones[k].minutes) || 10))) })),
       }
-      if (patch.offers_delivery && patch.delivery_zones.length === 0) throw new Error('Pick at least one kolej you deliver to, or switch delivery off.')
       if (file) patch.logo_url = await api.uploadImage(file, 'logo')
       await api.updateVendor(patch); await refresh(); toast('Business profile saved')
     } catch (x) { setErr(x.message) } finally { setBusy(false) }
@@ -30,20 +36,21 @@ export function VendorProfile() {
   return (
     <div className="stack" style={{ maxWidth: 640 }}>
       <div className="vhead"><div><p className="eyebrow">NO. 07 · <b>BUSINESS PROFILE</b></p><h1>Business profile</h1><p className="sub">This is what students see on your shop page.</p></div><Link to={'/shop/' + vendor.id} className="btn">Preview shop</Link></div>
-      <form className="card form" onSubmit={save}>
+      <form className="card form" onSubmit={save} noValidate>
         <ImagePicker round name={f.name} preview={vendor.logo_url} label="Change logo" onPick={setFile} />
-        <Field label="Business name"><input className="input" required value={f.name} onChange={set('name')} /></Field>
+        <Field label="Business name" error={tried && ve.name}><input className="input" value={f.name} onChange={set('name')} /></Field>
         <Field label="Location in UTM"><select className="input" value={f.location} onChange={set('location')}>{[...new Set([f.location, ...UTM_LOCATIONS].filter(Boolean))].map((l) => <option key={l}>{l}</option>)}</select></Field>
         <div className="grid2">
-          <Field label="Phone number"><input className="input" type="tel" value={f.phone} onChange={set('phone')} /></Field>
-          <Field label="WhatsApp number"><input className="input" type="tel" value={f.whatsapp} onChange={set('whatsapp')} /></Field>
+          <Field label="Phone number" error={tried && ve.phone}><input className="input" type="tel" value={f.phone} onChange={set('phone')} /></Field>
+          <Field label="WhatsApp number" error={tried && ve.whatsapp}><input className="input" type="tel" value={f.whatsapp} onChange={set('whatsapp')} /></Field>
         </div>
         <Field label="Description"><textarea className="input" value={f.description} onChange={set('description')} /></Field>
         <div className="row between" style={{ flexWrap: 'nowrap' }}><div><b>Offer delivery</b><p className="muted small">Students can choose delivery to their kolej at checkout.</p></div><Switch checked={f.offers_delivery} onChange={(v) => setF({ ...f, offers_delivery: v })} label="Offer delivery" /></div>
-        <Field label="Usual preparing time (minutes)" hint="Students see an estimate based on this, like on a delivery app."><input className="input" type="number" min="5" max="180" value={f.prep_minutes} onChange={set('prep_minutes')} /></Field>
+        <Field label="Usual preparing time (minutes)" hint="Students see an estimate based on this, like on a delivery app." error={tried && ve.prep}><input className="input" type="number" min="5" max="180" value={f.prep_minutes} onChange={set('prep_minutes')} /></Field>
         {f.offers_delivery && (
           <div className="zones">
             <p className="eyebrow">Delivery fee by kolej</p>
+            {tried && ve.zones && <span className="field-e" role="alert" style={{ marginBottom: 8 }}><Icon name="alert" size={14} />{ve.zones}</span>}
             <p className="field-h" style={{ margin: '0 0 10px' }}>Tick the kolej you deliver to and set a fee and rider time for each. Closer kolej can cost less.</p>
             {KOLEJ.map((k) => {
               const z = zones[k]
@@ -75,7 +82,7 @@ export function VendorSettings() {
   }
   async function changePw(e) {
     e.preventDefault(); setErr('')
-    if (pw.length < 6) return setErr('Use at least 6 characters.')
+    if (passwordError(pw)) return setErr(passwordError(pw))
     try { await api.updatePassword(pw); setPw(''); toast('Password changed') } catch (x) { setErr(x.message) }
   }
   return (
@@ -87,10 +94,11 @@ export function VendorSettings() {
       <form className="card form" onSubmit={changePw}>
         <h3>Account</h3>
         <Field label="Login email"><input className="input" value={user.email} disabled /></Field>
-        <Field label="New password" hint="At least 6 characters"><input className="input" type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} /></Field>
+        <Field label="New password" hint="At least 8 characters, with a letter and a number"><input className="input" type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} /></Field>
         {err && <ErrorNote>{err}</ErrorNote>}
         <button className="btn" disabled={!pw}>Change password</button>
       </form>
+      <StorageNote />
       <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={async () => { await logout(); navigate('/business/login') }}>Log out</button>
     </div>
   )

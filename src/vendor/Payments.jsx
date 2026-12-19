@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import * as api from '../lib/api.js'
-import { Empty, Icon, PayPill, Spinner, useToast } from '../lib/ui.jsx'
+import { ConfirmDialog, Empty, Icon, PayPill, Spinner, useToast } from '../lib/ui.jsx'
 import { dayOf, money, orderNo, timeOf } from '../lib/util.js'
 import { useVendorData } from './data.jsx'
 import { ConfirmPaymentModal } from './Orders.jsx'
@@ -11,6 +11,7 @@ export default function VendorPayments() {
   const toast = useToast()
   const [tab, setTab] = useState('unpaid')
   const [pay, setPay] = useState(null)
+  const [askRefund, setAskRefund] = useState(null)
   const live = orders.filter((o) => o.status !== 'Cancelled')
   const unpaid = live.filter((o) => o.payment_status === 'unpaid')
   const paid = live.filter((o) => o.payment_status === 'paid')
@@ -19,7 +20,7 @@ export default function VendorPayments() {
   const target = pay && orders.find((o) => o.id === pay)
 
   async function refund(o) {
-    try { await api.markRefunded(o.id); toast('Refund recorded'); reload() } catch (e) { toast(e.message, 'err') }
+    try { await api.markRefunded(o.id); toast('Refund recorded'); reload() } catch (e) { toast(e.message, 'err') } finally { setAskRefund(null) }
   }
   const rows = tab === 'unpaid' ? unpaid : tab === 'paid' ? paid : []
   return (
@@ -35,7 +36,7 @@ export default function VendorPayments() {
       </div>
       {tab === 'setup' ? <PaymentSetup /> : loading ? <Spinner /> : tab === 'history' ? (
         <div className="stack">
-          {refunds.length > 0 && <div className="card"><h3 style={{ marginBottom: 8 }}>Refunds due</h3>{refunds.map((o) => <div className="row between" key={o.id} style={{ padding: '8px 0' }}><span>{o.customer_name} · {orderNo(o)} · {money(o.total)}</span><button className="btn btn-sm" onClick={() => refund(o)}>Mark refunded</button></div>)}</div>}
+          {refunds.length > 0 && <div className="card"><h3 style={{ marginBottom: 8 }}>Refunds due</h3>{refunds.map((o) => <div className="row between" key={o.id} style={{ padding: '8px 0' }}><span>{o.customer_name} · {orderNo(o)} · {money(o.total)}</span><button className="btn btn-sm" onClick={() => setAskRefund(o)}>Mark refunded</button></div>)}</div>}
           <div className="card card-flush table-wrap">
             {events.length === 0 ? <Empty title="No transactions yet">Confirmed payments and refunds are listed here.</Empty> : (
               <table><thead><tr><th>When</th><th>Order</th><th>Type</th><th>Method</th><th>Reference</th><th className="r">Amount</th></tr></thead><tbody>
@@ -55,6 +56,7 @@ export default function VendorPayments() {
             </tbody></table>)}
         </div>
       )}
+      {askRefund && <ConfirmDialog title="Mark as refunded?" confirmLabel="Yes, I refunded them" onCancel={() => setAskRefund(null)} onConfirm={() => refund(askRefund)}><p>Only do this after you have sent {money(askRefund.total)} back to {askRefund.customer_name}. It is recorded in your transaction history.</p></ConfirmDialog>}
       {target && <ConfirmPaymentModal order={target} onClose={() => setPay(null)} onDone={reload} />}
     </div>
   )

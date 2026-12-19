@@ -11,6 +11,7 @@ import VendorPayments from './Payments.jsx'
 import VendorInventory from './Inventory.jsx'
 import VendorMenu from './MenuManager.jsx'
 import VendorReports from './Reports.jsx'
+import NotificationBell from '../lib/Notifications.jsx'
 import { VendorProfile, VendorSettings } from './ProfileSettings.jsx'
 
 const NAV = [
@@ -48,7 +49,7 @@ function Shell({ path }) {
       </aside>
       <div className="vscrim" onClick={() => setOpen(false)} />
       <div style={{ minWidth: 0 }}>
-        <div className="vtop"><button className="menubtn" onClick={() => setOpen(true)} aria-label="Open menu"><Icon name="ham" />Menu</button><b className="vtop-name">{vendor.name}</b></div>
+        <div className="vtop"><button className="menubtn" onClick={() => setOpen(true)} aria-label="Open menu"><Icon name="ham" />Menu</button><b className="vtop-name">{vendor.name}</b><NotificationBell /></div>
         <div className="vmain">
           {error && <div className="note note-err" style={{ marginBottom: 16 }}><Icon name="alert" />Could not refresh your data: {error}</div>}
           <Page />
