@@ -2,9 +2,6 @@
 -- Minimal stand-in for Supabase's auth/storage pieces so schema.sql can run on plain Postgres.
 do $$ begin create role anon nologin; exception when duplicate_object then null; end $$;
 do $$ begin create role authenticated nologin; exception when duplicate_object then null; end $$;
-alter default privileges for role postgres in schema public grant all on tables to anon, authenticated;
-alter default privileges for role postgres in schema public grant all on sequences to anon, authenticated;
-alter default privileges for role postgres in schema public grant execute on functions to anon, authenticated;
 create schema auth; create schema storage;
 create table auth.users (id uuid primary key default gen_random_uuid(), email text, raw_user_meta_data jsonb);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;

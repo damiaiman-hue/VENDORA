@@ -27,3 +27,6 @@ Estimated prep times with optional "pick a pickup time", unique collection numbe
 - Reports has a Financial overview: total sales, payments received, outstanding, ingredient cost and estimated profit. All figures are calculated from the orders, menu recipes and the new "cost per unit" field in Inventory. Ingredient cost is an estimate from recipes, not a bank figure.
 - Overview has a setup guide whose ticks are calculated from the real profile, inventory and menu. Hiding it is remembered only in that browser.
 - Upgrade: re-run `supabase/schema.sql` (adds `rejected` payment status, `payment_reject_reason`, `inventory_items.unit_cost`, `reject_payment`). `supabase/tests/run.sh` covers reject and resubmit.
+
+## "permission denied for table profiles"
+New Supabase projects do not grant the browser roles access to new tables automatically. `schema.sql` now ends with explicit GRANT statements (Row Level Security still limits every row). The local tests now run without any automatic grants, so they catch this. If you set up your database before this fix, run the final "Table permissions" block of `schema.sql` in the SQL editor once.

@@ -560,3 +560,19 @@ begin
 end $$;
 drop trigger if exists inventory_notify on public.inventory_items;
 create trigger inventory_notify after update of quantity on public.inventory_items for each row execute function public.inventory_notify();
+
+-- ============================================================================
+-- Table permissions for the Data API.
+-- New Supabase projects do not hand the browser roles (anon, authenticated) access to new tables
+-- automatically, which shows up as "permission denied for table profiles". Grant it here.
+-- Row Level Security (enabled on every table above) still decides which rows each person can see or change.
+-- ============================================================================
+grant usage on schema public to anon, authenticated;
+grant select on all tables in schema public to anon;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant usage, select on all sequences in schema public to anon, authenticated;
+grant select on public.menu_public to anon, authenticated;
+-- Re-apply the narrower rules that the broad grant above would otherwise undo:
+revoke update on public.notifications from authenticated;
+grant update (read) on public.notifications to authenticated;       -- the only thing a user may change
+revoke all on function public.notify(uuid, text, text, text, text) from public, anon, authenticated;
