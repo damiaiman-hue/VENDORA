@@ -107,7 +107,7 @@ async function seed() {
     const vid = uuid()
     d.vendors.push({ id: vid, owner_id: oid, name: sp.name, description: sp.description, location: sp.location, phone: sp.phone, whatsapp: sp.phone, logo_url: null, is_open: true, offers_delivery: sp.delivery, delivery_fee: 0, prep_minutes: sp.prep || 20, delivery_zones: sp.delivery ? ZONES : [], payment_options: sp.delivery ? sampleQr(sp.name) : {}, created_at: new Date().toISOString() })
     const ids = {}
-    sp.inv.forEach(([k, name, kind, unit, quantity, reorder_level]) => { ids[k] = uuid(); d.inventory.push({ id: ids[k], vendor_id: vid, name, kind, unit, quantity, reorder_level, available: true }) })
+    sp.inv.forEach(([k, name, kind, unit, quantity, reorder_level]) => { ids[k] = uuid(); d.inventory.push({ id: ids[k], vendor_id: vid, name, kind, unit, quantity, reorder_level, available: true, unit_cost: SEED_COST[k] ?? null }) })
     const menuIds = sp.menu.map(([name, category, price, description, recipe]) => {
       const id = uuid()
       d.menu.push({ id, vendor_id: vid, name, description, category, price, image_url: null, available: true, created_at: new Date().toISOString() })
@@ -172,7 +172,7 @@ function rawOrder(customerId, vendorId, lines, method, created_at, opts = {}) {
   return o
 }
 function markPaid(o, at, method, ref) {
-  o.payment_status = 'paid'; o.payment_claimed = false; o.paid_at = at
+  o.payment_status = 'paid'; o.payment_claimed = false; o.payment_reject_reason = null; o.paid_at = at
   if (method) o.payment_method = method
   o.payment_ref = ref || 'PAY-' + o.order_no
   db.events.push({ id: uuid(), order_id: o.id, vendor_id: o.vendor_id, kind: 'payment', amount: o.total, method: o.payment_method, reference: o.payment_ref, created_at: at })
@@ -200,8 +200,12 @@ function lowStockCheck(item, before) {
     notify(ownerOf(item.vendor_id), 'low_stock', now <= 0 ? item.name + ' is out of stock' : 'Low stock: ' + item.name, `${now} ${item.unit} left (alert at ${item.reorder_level}).`, '/business/inventory')
   }
 }
+const SEED_COST = {rice: 3.2, chicken: 2.8, egg: 0.45, sambal: 14, santan: 8, bilis: 22, sotong: 32, mee: 4.5, tea: 0.9, sirap: 9, puff: 0.8, water: 0.6, chop: 5.5, patty: 3.8, bun: 0.8, fries: 7, pasta: 6, cheese: 0.6, pepper: 18, bolo: 16, slaw: 9, lemon: 0.9}
 function migrate() {
   let changed = false
+  // older saved demo data has no ingredient costs: add the demo ones once
+  db.inventory.forEach((i) => { if (i.unit_cost === undefined) { i.unit_cost = null; changed = true } })
+  if (!db.costSeeded) { const names = {}; for (const sp of VENDOR_SPECS) sp.inv.forEach(([k, n]) => { names[n] = SEED_COST[k] }); db.inventory.forEach((i) => { if (i.unit_cost == null && names[i.name] != null) i.unit_cost = names[i.name] }); db.costSeeded = true; changed = true }
   for (const k of ['notifications', 'favV', 'favI']) if (!db[k]) { db[k] = []; changed = true }
   db.orders.forEach((o) => { if (!o.collection_code) { o.collection_code = genCode(); changed = true } })
   if (changed) persist()
@@ -342,7 +346,7 @@ export async function saveInventoryItem(item) {
   let i = item.id && db.inventory.find((x) => x.id === item.id && x.vendor_id === v.id)
   if (!i) { i = { id: uuid(), vendor_id: v.id, available: true }; db.inventory.push(i) }
   const before = Number(i.quantity ?? Infinity)
-  Object.assign(i, { name: item.name, kind: item.kind, unit: item.unit, quantity: item.quantity, reorder_level: item.reorder_level })
+  Object.assign(i, { name: item.name, kind: item.kind, unit: item.unit, quantity: item.quantity, reorder_level: item.reorder_level, unit_cost: item.unit_cost === '' || item.unit_cost == null ? null : Number(item.unit_cost) })
   if (Number.isFinite(before)) lowStockCheck(i, before)
   persist()
 }
@@ -359,6 +363,14 @@ export async function confirmPayment(id, method, ref) {
   if (o.payment_status === 'paid') throw new Error('This order is already marked as paid')
   markPaid(o, new Date().toISOString(), method, ref && ref.trim())
   notify(o.customer_id, 'payment_confirmed', 'Payment confirmed', orderLabel(o) + ' is marked paid.', '/orders'); persist()
+}
+export async function rejectPayment(id, reason) {
+  const o = await ownOrder(id)
+  if (o.status === 'Cancelled') throw new Error('This order was cancelled')
+  if (o.payment_status !== 'unpaid' || !o.payment_claimed) throw new Error('There is no submitted receipt to reject')
+  o.payment_status = 'rejected'; o.payment_claimed = false
+  o.payment_reject_reason = (reason && reason.trim()) || 'The stall could not verify this payment.'
+  notify(o.customer_id, 'payment_rejected', 'Receipt not accepted', orderLabel(o) + ': ' + o.payment_reject_reason + '. You can submit it again.', '/orders'); persist()
 }
 export async function markRefunded(id) {
   const o = await ownOrder(id)
@@ -415,10 +427,10 @@ export async function listMyOrders() {
 export async function proofUrl(path) { return path }
 export async function claimPayment(id, ref, proofFile) {
   await ready
-  const o = db.orders.find((x) => x.id === id && x.customer_id === session && x.payment_status === 'unpaid' && x.status !== 'Cancelled')
+  const o = db.orders.find((x) => x.id === id && x.customer_id === session && ['unpaid', 'rejected'].includes(x.payment_status) && x.status !== 'Cancelled')
   if (!o) throw new Error('Order not found')
   const was = o.payment_claimed
-  o.payment_claimed = true; if (ref && ref.trim()) o.payment_ref = ref.trim(); if (proofFile) o.payment_proof = await readFile(proofFile)
+  o.payment_status = 'unpaid'; o.payment_reject_reason = null; o.payment_claimed = true; if (ref && ref.trim()) o.payment_ref = ref.trim(); if (proofFile) o.payment_proof = await readFile(proofFile)
   if (!was) notify(ownerOf(o.vendor_id), 'payment_sent', o.customer_name + ' says they paid', `${orderLabel(o)} · RM ${o.total.toFixed(2)}${o.payment_proof ? ' · receipt attached' : ''}`, '/business/payments')
   persist()
 }

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { initials, statusLabel } from './util.js'
+import { PAY_LABEL, initials, payState, statusLabel } from './util.js'
 
 const PATHS = {
   home: 'M3 11 12 3l9 8M5 10v10h14V10',
@@ -67,10 +67,11 @@ export const Pill = ({ tone = 'neutral', children }) => <span className={'pill p
 const STATUS_TONE = { Pending: 'amber', Confirmed: 'orange', Preparing: 'orange', 'Ready for Pickup': 'green', Completed: 'green', Cancelled: 'neutral' }
 export const StatusPill = ({ status, delivery }) => <Pill tone={STATUS_TONE[status]}>{statusLabel(status, delivery)}</Pill>
 export function PayPill({ order }) {
-  if (order.status === 'Cancelled')
-    return order.payment_status === 'paid' ? <Pill tone="red">Refund due</Pill> : order.payment_status === 'refunded' ? <Pill>Refunded</Pill> : <Pill>No payment due</Pill>
-  if (order.payment_status === 'paid') return <Pill tone="green">Paid</Pill>
-  return order.payment_claimed ? <Pill tone="amber">Unpaid · proof sent</Pill> : <Pill tone="amber">Unpaid</Pill>
+  const k = payState(order)
+  if (k === 'refund_due') return <Pill tone="red">Refund due</Pill>
+  if (k === 'cancelled') return <Pill>No payment due</Pill>
+  if (k === 'refunded') return <Pill>Refunded</Pill>
+  return <Pill tone={{ verified: 'green', rejected: 'red', submitted: 'orange', awaiting: 'amber' }[k]}>{PAY_LABEL[k]}</Pill>
 }
 
 export function Modal({ title, onClose, children, footer, wide }) {

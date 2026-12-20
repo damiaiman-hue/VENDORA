@@ -153,6 +153,7 @@ export async function saveInventoryItem(item) {
   const row = {
     name: item.name, kind: item.kind, unit: item.unit, quantity: item.quantity,
     reorder_level: item.reorder_level, available: item.available ?? true,
+    unit_cost: item.unit_cost === '' || item.unit_cost == null ? null : Number(item.unit_cost),
   }
   if (item.id) unwrap(await supabase.from('inventory_items').update(row).eq('id', item.id))
   else unwrap(await supabase.from('inventory_items').insert({ ...row, vendor_id: await myVendorId() }))
@@ -182,6 +183,9 @@ export async function setOrderStatus(id, status) {
 }
 export async function confirmPayment(id, method, ref) {
   unwrap(await supabase.rpc('confirm_payment', { p_order: id, p_method: method, p_ref: ref || null }))
+}
+export async function rejectPayment(id, reason) {
+  unwrap(await supabase.rpc('reject_payment', { p_order: id, p_reason: reason || null }))
 }
 export async function markRefunded(id) {
   unwrap(await supabase.rpc('mark_refunded', { p_order: id }))

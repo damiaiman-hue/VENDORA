@@ -1,8 +1,9 @@
 import { useAuth } from '../lib/auth.jsx'
 import { Link } from '../lib/router.jsx'
 import { Avatar, Empty, Icon, PayPill, Pill, StatusPill } from '../lib/ui.jsx'
-import { isDelivery, isToday, money, orderNo, salesSummary, stockState, timeOf } from '../lib/util.js'
+import { isDelivery, isToday, money, orderNo, owes, salesSummary, stockState, timeOf } from '../lib/util.js'
 import { useVendorData } from './data.jsx'
+import SetupGuide from './SetupGuide.jsx'
 
 export default function VendorOverview() {
   const { vendor } = useAuth()
@@ -11,7 +12,7 @@ export default function VendorOverview() {
   const live = today.filter((o) => o.status !== 'Cancelled')
   const sales = live.reduce((a, o) => a + Number(o.total), 0)
   const pending = orders.filter((o) => o.status === 'Pending').length
-  const unpaid = orders.filter((o) => o.status !== 'Cancelled' && o.payment_status === 'unpaid')
+  const unpaid = orders.filter(owes)
   const low = inventory.filter((i) => stockState(i) !== 'ok')
   const sum = salesSummary(orders)
   const bestMax = sum.best[0]?.qty || 1
@@ -22,6 +23,7 @@ export default function VendorOverview() {
         <div><p className="eyebrow">NO. 01 · <b>GOOD DAY</b></p><h1>Good day, {vendor.name}</h1><p className="sub">Here is how today is going.</p></div>
         <Link to={'/shop/' + vendor.id} className="btn"><Icon name="store" />See your shop as a student</Link>
       </div>
+      <SetupGuide />
       <div className="stats">
         <div className="stat"><span>Today's sales</span><b className="num">{money(sales)}</b><small>{live.length} orders, not cancelled</small></div>
         <div className="stat"><span>Total orders today</span><b className="num">{today.length}</b></div>

@@ -2,29 +2,50 @@ import { useState } from 'react'
 import * as api from '../lib/api.js'
 import { Avatar, ConfirmDialog, Empty, ErrorNote, Field, Icon, Modal, PayPill, Pill, Spinner, StatusPill, useToast } from '../lib/ui.jsx'
 import ProofImage from '../lib/ProofImage.jsx'
-import { etaText, fmtWhen, fmtClock, isDelivery, money, nextLabel, orderNo, zoneShort, PAY_METHODS, phoneShow, STATUSES, timeOf, waLink, dayOf } from '../lib/util.js'
+import { owes, etaText, fmtWhen, fmtClock, isDelivery, money, nextLabel, orderNo, zoneShort, PAY_METHODS, phoneShow, STATUSES, timeOf, waLink, dayOf } from '../lib/util.js'
 import { useAuth } from '../lib/auth.jsx'
 import { useVendorData } from './data.jsx'
 
+const REJECT_REASONS = ['The amount is wrong', 'The receipt is unclear', 'I have not received the money', 'Other']
 export function ConfirmPaymentModal({ order, onClose, onDone }) {
   const toast = useToast()
   const [method, setMethod] = useState(order.payment_method)
   const [ref, setRef] = useState(order.payment_ref || '')
   const [busy, setBusy] = useState(false)
+  const [rejecting, setRejecting] = useState(false)
+  const [why, setWhy] = useState(REJECT_REASONS[0])
+  const [more, setMore] = useState('')
   async function go() {
     setBusy(true)
-    try { await api.confirmPayment(order.id, method, ref); toast(`Payment of ${money(order.total)} confirmed`); onDone(); onClose() }
+    try { await api.confirmPayment(order.id, method, ref); toast(`Payment of ${money(order.total)} verified`); onDone(); onClose() }
     catch (e) { toast(e.message, 'err') } finally { setBusy(false) }
   }
+  async function reject() {
+    setBusy(true)
+    try { await api.rejectPayment(order.id, why + (more.trim() ? ': ' + more.trim() : '')); toast('Receipt rejected. The student can submit it again.'); onDone(); onClose() }
+    catch (e) { toast(e.message, 'err') } finally { setBusy(false) }
+  }
+  const canReject = order.payment_claimed && order.payment_status === 'unpaid'
   return (
-    <Modal title="Confirm payment" onClose={onClose} footer={<><button className="btn" onClick={onClose}>Not yet</button><button className="btn btn-primary" disabled={busy} onClick={go}><Icon name="check" size={16} />Payment received</button></>}>
-      <div className="note">Only confirm after the money is in your DuitNow, TNG or bank app, or you hold the cash. Students cannot mark orders as paid.</div>
+    <Modal title={order.payment_claimed ? 'Review receipt' : 'Verify payment'} onClose={onClose} footer={rejecting
+      ? <><button className="btn" onClick={() => setRejecting(false)}>Back</button><button className="btn btn-solid-danger" disabled={busy} onClick={reject}>Reject receipt</button></>
+      : <><button className="btn" onClick={onClose}>Not yet</button>{canReject && <button className="btn btn-danger" onClick={() => setRejecting(true)}>Reject</button>}<button className="btn btn-primary" disabled={busy} onClick={go}><Icon name="check" size={16} />Verify payment</button></>}>
+      <div className="row" style={{ gap: 8 }}><PayPill order={order} /><span className="muted small">{order.payment_method}</span></div>
+      {order.payment_status === 'rejected' && <div className="note"><Icon name="alert" />Rejected earlier: {order.payment_reject_reason}. Waiting for the student to submit again.</div>}
+      {!rejecting && <div className="note">Only verify after the money is in your DuitNow, TNG or bank app, or you hold the cash. Students cannot mark orders as paid.</div>}
       {order.payment_proof && <div><p className="eyebrow">Receipt from student</p><ProofImage path={order.payment_proof} /></div>}
-      <dl className="kv"><dt>Student</dt><dd>{order.customer_name}</dd><dt>Order</dt><dd>{orderNo(order)}</dd><dt>Amount</dt><dd className="price" style={{ fontSize: 20 }}>{money(order.total)}</dd>{order.payment_claimed && <><dt>Student says</dt><dd>They have paid</dd></>}</dl>
-      <div className="grid2">
-        <Field label="Received via"><select className="input" value={method} onChange={(e) => setMethod(e.target.value)}>{PAY_METHODS.map((m) => <option key={m}>{m}</option>)}</select></Field>
-        <Field label="Reference (optional)"><input className="input" value={ref} onChange={(e) => setRef(e.target.value)} /></Field>
-      </div>
+      <dl className="kv"><dt>Student</dt><dd>{order.customer_name}</dd><dt>Order</dt><dd>{orderNo(order)}</dd><dt>Amount</dt><dd className="price" style={{ fontSize: 20 }}>{money(order.total)}</dd>{order.payment_claimed && <><dt>Student says</dt><dd>{order.payment_ref || 'Paid (no reference given)'}</dd></>}</dl>
+      {rejecting ? (
+        <div className="stack" style={{ gap: 10 }}>
+          <Field label="Why are you rejecting it?"><select className="input" value={why} onChange={(e) => setWhy(e.target.value)}>{REJECT_REASONS.map((r) => <option key={r}>{r}</option>)}</select></Field>
+          <Field label="Message to the student (optional)"><input className="input" value={more} onChange={(e) => setMore(e.target.value)} placeholder="e.g. Please pay RM 12.50" /></Field>
+        </div>
+      ) : (
+        <div className="grid2">
+          <Field label="Received via"><select className="input" value={method} onChange={(e) => setMethod(e.target.value)}>{PAY_METHODS.map((m) => <option key={m}>{m}</option>)}</select></Field>
+          <Field label="Reference (optional)"><input className="input" value={ref} onChange={(e) => setRef(e.target.value)} /></Field>
+        </div>
+      )}
     </Modal>
   )
 }
@@ -45,7 +66,7 @@ function OrderModal({ id, onClose }) {
     ['Confirmed', `Salam ${first}, this is ${vendor.name}. Your order ${orderNo(o)} (${items}) totalling ${money(o.total)} is confirmed. Estimated ${dlv ? 'delivery' : 'ready'} time: ${etaText(o)}. Terima kasih!`],
     dlv ? ['On the way', `Hi ${first}, your order ${orderNo(o)} from ${vendor.name} is on its way to ${o.delivery_zone}, ${o.delivery_address}. Terima kasih!`]
       : ['Ready', `Hi ${first}, your order ${orderNo(o)} is ready for pickup at ${vendor.name}, ${vendor.location}. Terima kasih!`],
-    ...(o.payment_status === 'unpaid' ? [['Payment reminder', `Hi ${first}, a reminder that order ${orderNo(o)} (${money(o.total)}) is not paid yet. You can pay via ${o.payment_method}. Terima kasih!`]] : []),
+    ...(owes(o) ? [['Payment reminder', `Hi ${first}, a reminder that order ${orderNo(o)} (${money(o.total)}) is not paid yet. You can pay via ${o.payment_method}. Terima kasih!`]] : []),
   ]
   const wa = o.customer_whatsapp || o.customer_phone
 
@@ -82,7 +103,7 @@ function OrderModal({ id, onClose }) {
       </div>
       <div className="row" style={{ gap: 8 }}>
         {next && <button className="btn btn-primary" disabled={busy} onClick={() => status(next[0])}>{next[1]}<Icon name="arrow" size={16} /></button>}
-        {o.status !== 'Cancelled' && o.payment_status === 'unpaid' && <button className="btn" onClick={() => setPay(true)}><Icon name="check" size={16} />Confirm payment</button>}
+        {owes(o) && <button className="btn" onClick={() => setPay(true)}><Icon name="check" size={16} />{o.payment_claimed ? 'Review receipt' : 'Verify payment'}</button>}
         <select className="input" style={{ width: 'auto', maxWidth: '100%' }} aria-label="Change status" value={o.status} disabled={busy} onChange={(e) => (e.target.value === 'Cancelled' ? setAskCancel(true) : status(e.target.value))}>{STATUSES.map((st) => <option key={st}>{st}</option>)}</select>
       </div>
       {pay && <ConfirmPaymentModal order={o} onClose={() => setPay(false)} onDone={reload} />}

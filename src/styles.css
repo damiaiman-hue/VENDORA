@@ -318,3 +318,20 @@ tr:last-child td{border-bottom:0}.r{text-align:right}
 .site-nav .bellwrap{margin-left:8px}
 @media(max-width:900px){.site-nav .bellwrap{margin-left:auto}.site-nav .nav-toggle{margin-left:0}}
 .code{font-family:var(--mono);letter-spacing:.08em;color:var(--orange-d)}
+
+/* finance overview, payment review, setup guide */
+.stats-5{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.guide{display:flex;flex-direction:column;gap:14px}
+.gbar{height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+.gbar i{display:block;height:100%;background:var(--orange);border-radius:99px;transition:width .3s}
+.gsteps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.gsteps li{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px dashed var(--line);flex-wrap:wrap}
+.gsteps li:first-child{border-top:0}
+.gsteps li > div p{margin:2px 0 0}
+.gmark{width:26px;height:26px;border-radius:50%;flex:none;display:grid;place-items:center;border:1.5px solid var(--wood);font-size:13px;font-weight:600;color:var(--ink2)}
+.gsteps li.done .gmark{background:var(--green);border-color:var(--green);color:#fff}
+.gsteps li.done b{color:var(--ink2);font-weight:500}
+.gsteps li.next .gmark{border-color:var(--orange);color:var(--orange)}
+@media (max-width:520px){.gsteps li .btn{margin-left:38px}}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.stats-5 .stat b{white-space:nowrap;font-size:clamp(19px,5.4vw,28px)}

@@ -7,17 +7,17 @@ import { useVendorData } from './data.jsx'
 
 function ItemModal({ item, onClose, onDone }) {
   const toast = useToast()
-  const [f, setF] = useState(item || { name: '', kind: 'ingredient', unit: 'kg', quantity: 10, reorder_level: 3, available: true })
+  const [f, setF] = useState(item ? { ...item, unit_cost: item.unit_cost ?? '' } : { name: '', kind: 'ingredient', unit: 'kg', quantity: 10, reorder_level: 3, available: true, unit_cost: '' })
   const [busy, setBusy] = useState(false)
   const [tried, setTried] = useState(false)
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
-  const ve = { name: nameError(f.name, 'item name'), unit: f.unit.trim() ? '' : 'Enter a unit, for example kg or pcs.', quantity: qtyError(f.quantity, 'current stock'), reorder_level: qtyError(f.reorder_level, 'low-stock level') }
+  const ve = { name: nameError(f.name, 'item name'), unit: f.unit.trim() ? '' : 'Enter a unit, for example kg or pcs.', quantity: qtyError(f.quantity, 'current stock'), reorder_level: qtyError(f.reorder_level, 'low-stock level'), unit_cost: f.unit_cost === '' || (Number(f.unit_cost) >= 0 && Number(f.unit_cost) < 100000) ? '' : 'Enter a cost of 0 or more, or leave it empty.' }
   async function save(e) {
     e.preventDefault(); setTried(true)
     if (hasErrors(ve)) return
     setBusy(true)
     try {
-      await api.saveInventoryItem({ ...f, quantity: Number(f.quantity), reorder_level: Number(f.reorder_level) })
+      await api.saveInventoryItem({ ...f, quantity: Number(f.quantity), reorder_level: Number(f.reorder_level), unit_cost: f.unit_cost === '' ? null : Number(f.unit_cost) })
       toast(item ? 'Item updated' : `${f.name} added to inventory`); onDone(); onClose()
     } catch (x) { toast(x.message, 'err') } finally { setBusy(false) }
   }
@@ -30,6 +30,7 @@ function ItemModal({ item, onClose, onDone }) {
           <Field label="Unit" error={tried && ve.unit}><input className="input" value={f.unit} onChange={set('unit')} list="units" /><datalist id="units"><option>kg</option><option>g</option><option>L</option><option>pcs</option><option>btl</option><option>sachet</option></datalist></Field>
           <Field label="Current stock" error={tried && ve.quantity}><input className="input" type="number" min="0" step="any" value={f.quantity} onChange={set('quantity')} /></Field>
           <Field label="Low-stock alert at" hint="You get a notification when stock drops to this level." error={tried && ve.reorder_level}><input className="input" type="number" min="0" step="any" value={f.reorder_level} onChange={set('reorder_level')} /></Field>
+          <Field label="Cost per unit (RM, optional)" hint="Used to work out ingredient cost and profit." error={tried && ve.unit_cost}><input className="input" type="number" min="0" step="any" value={f.unit_cost} onChange={set('unit_cost')} placeholder="e.g. 3.20" /></Field>
         </div>
         <button className="btn btn-primary" disabled={busy}>{busy ? 'Saving…' : item ? 'Save changes' : 'Add to inventory'}</button>
       </form>
@@ -73,7 +74,7 @@ export default function VendorInventory() {
               return (
                 <tr key={i.id}>
                   <td><b>{i.name}</b><div className="muted small">{used.length ? 'Used in ' + used.slice(0, 2).join(', ') + (used.length > 2 ? ` +${used.length - 2}` : '') : 'Not linked to a menu item'}</div></td>
-                  <td className="num"><b>{qty(i.quantity)} {i.unit}</b><div className="muted small">Alert at {qty(i.reorder_level)}</div></td>
+                  <td className="num"><b>{qty(i.quantity)} {i.unit}</b><div className="muted small">Alert at {qty(i.reorder_level)}{i.unit_cost != null ? ` · RM ${Number(i.unit_cost).toFixed(2)}/${i.unit}` : ''}</div></td>
                   <td><div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
                     <button className="btn btn-icon btn-sm" aria-label={'Reduce ' + i.name} onClick={() => bump(i, -1)}><Icon name="minus" size={14} /></button>
                     <input className="input num" style={{ width: 80 }} type="number" min="0" step="any" aria-label={'Quantity of ' + i.name} defaultValue={qty(i.quantity)} key={i.id + i.quantity}

@@ -25,7 +25,7 @@ function OrderCard({ o, reload }) {
   const [askCancel, setAskCancel] = useState(false)
   const [proofErr, setProofErr] = useState('')
   const step = STEPS.indexOf(o.status)
-  const needsOnlinePay = o.payment_status === 'unpaid' && o.payment_method !== 'Cash on pickup' && o.status !== 'Cancelled'
+  const needsOnlinePay = (o.payment_status === 'unpaid' || o.payment_status === 'rejected') && o.payment_method !== 'Cash on pickup' && o.status !== 'Cancelled'
 
   const run = async (fn, msg) => {
     setBusy(true)
@@ -50,8 +50,9 @@ function OrderCard({ o, reload }) {
       <p className="muted small">{isDelivery(o) ? `Delivery to ${o.delivery_zone}, ${o.delivery_address}` : 'Pickup'} · {o.payment_method}</p>
       {o.status === 'Ready for Pickup' && !isDelivery(o) && <div className="note note-ok"><Icon name="check" />Collect it at {o.vendors?.location || 'the stall'}.</div>}
       <div className="row">
-        {needsOnlinePay && !o.payment_claimed && <button className="btn btn-sm btn-primary" onClick={() => setPaying(true)}>I have paid</button>}
-        {needsOnlinePay && o.payment_claimed && <span className="muted small">Waiting for the stall to confirm your payment.</span>}
+        {o.payment_status === 'rejected' && o.status !== 'Cancelled' && <div className="note" style={{ flexBasis: '100%' }}><Icon name="alert" /><span><b>Receipt not accepted.</b> {o.payment_reject_reason}. Please check and send it again.</span></div>}
+        {needsOnlinePay && !o.payment_claimed && <button className="btn btn-sm btn-primary" onClick={() => setPaying(true)}>{o.payment_status === 'rejected' ? 'Submit receipt again' : 'I have paid'}</button>}
+        {needsOnlinePay && o.payment_claimed && <span className="muted small">Receipt sent. Waiting for the stall to verify it.</span>}
         {o.payment_proof && <details className="proofbox"><summary>Your receipt</summary><ProofImage path={o.payment_proof} /></details>}
         {o.status === 'Pending' && <button className="btn btn-sm btn-danger" disabled={busy} onClick={() => setAskCancel(true)}>Cancel order</button>}
         {['Completed', 'Cancelled'].includes(o.status) && <ReorderButton order={o} />}

@@ -21,3 +21,9 @@ Re-run `supabase/schema.sql` in the SQL editor. It adds collection numbers (exis
 
 ## New in this round
 Estimated prep times with optional "pick a pickup time", unique collection number per order, notifications (new order, ready, cancelled, payment, low stock), favourites and order again, month summary and best sellers on the vendor overview, confirm dialogs for cancel/refund, field-level validation, passwords of 8+ characters with a letter and a number.
+
+## Payments, finances and setup guide (latest round)
+- Payment statuses: Awaiting payment, Receipt submitted, Verified, Rejected. The vendor reviews a receipt and either verifies or rejects it with a reason. The student sees the reason and can submit again. Only the vendor can verify (`confirm_payment`) or reject (`reject_payment`).
+- Reports has a Financial overview: total sales, payments received, outstanding, ingredient cost and estimated profit. All figures are calculated from the orders, menu recipes and the new "cost per unit" field in Inventory. Ingredient cost is an estimate from recipes, not a bank figure.
+- Overview has a setup guide whose ticks are calculated from the real profile, inventory and menu. Hiding it is remembered only in that browser.
+- Upgrade: re-run `supabase/schema.sql` (adds `rejected` payment status, `payment_reject_reason`, `inventory_items.unit_cost`, `reject_payment`). `supabase/tests/run.sh` covers reject and resubmit.

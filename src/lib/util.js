@@ -134,3 +134,40 @@ export function nextLabel(order) {
   }
   return n
 }
+
+/* ---------- payment status ---------- */
+// What the vendor and the student see. Cancelled and refunded orders are not part of the four live states.
+export const PAY_LABEL = { awaiting: 'Awaiting payment', submitted: 'Receipt submitted', verified: 'Verified', rejected: 'Rejected', refunded: 'Refunded', cancelled: 'No payment due' }
+export function payState(o) {
+  if (o.status === 'Cancelled') return o.payment_status === 'paid' ? 'refund_due' : o.payment_status === 'refunded' ? 'refunded' : 'cancelled'
+  if (o.payment_status === 'paid') return 'verified'
+  if (o.payment_status === 'refunded') return 'refunded'
+  if (o.payment_status === 'rejected') return 'rejected'
+  return o.payment_claimed ? 'submitted' : 'awaiting'
+}
+// Money still to be received on a live order (not yet verified).
+export const owes = (o) => o.status !== 'Cancelled' && (o.payment_status === 'unpaid' || o.payment_status === 'rejected')
+
+/* ---------- finance ---------- */
+// Sales and profit use orders the vendor has accepted (Confirmed or later, not cancelled), because that is
+// when ingredients are deducted. Ingredient cost = recipe quantity x cost per unit set in Inventory.
+export function financeSummary(orders, menu, inventory, from = null) {
+  const cost = {}; inventory.forEach((i) => { cost[i.id] = i.unit_cost })
+  const recipe = {}; menu.forEach((m) => { recipe[m.id] = m.recipe || [] })
+  const list = orders.filter((o) => o.status !== 'Cancelled' && o.status !== 'Pending' && (!from || new Date(o.created_at) >= from))
+  const missing = new Set()
+  let sales = 0, received = 0, expenses = 0
+  const st = { awaiting: 0, submitted: 0, rejected: 0, verified: 0 }
+  list.forEach((o) => {
+    sales += Number(o.total)
+    if (o.payment_status === 'paid') received += Number(o.total)
+    const k = payState(o); if (k in st) st[k]++
+    ;(o.order_items || []).forEach((it) => (recipe[it.menu_item_id] || []).forEach((r) => {
+      const c = cost[r.inventory_item_id]
+      if (c == null) { missing.add(r.inventory_item_id); return }
+      expenses += Number(r.quantity) * it.quantity * Number(c)
+    }))
+  })
+  const names = [...missing].map((id) => inventory.find((i) => i.id === id)?.name).filter(Boolean)
+  return { count: list.length, sales, received, outstanding: sales - received, expenses, profit: sales - expenses, margin: sales ? (sales - expenses) / sales : 0, missingCost: names, states: st }
+}

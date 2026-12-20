@@ -157,4 +157,27 @@ begin
   perform t.as_user('52000000-0000-0000-0000-000000000002'); perform t.eq('other student cannot read proof', (select count(*) from storage.objects where bucket_id='proofs'), 0::bigint); execute 'reset role';
   perform t.fails($q$insert into storage.objects (bucket_id, name) values ('proofs', '51000000-0000-0000-0000-000000000001/y.jpg')$q$, '52000000-0000-0000-0000-000000000002', 'row-level security');
 end $$;
+
+-- ---- payment review: reject and resubmit ----
+do $$
+declare o3 uuid; s1 uuid := '51000000-0000-0000-0000-000000000001';
+begin
+  perform t.as_user(s1);
+  o3 := public.place_order((select va from ctx), jsonb_build_array(jsonb_build_object('menu_item_id',(select mi from ctx),'quantity',1)), 'DuitNow QR');
+  perform public.claim_payment(o3, 'WRONG', null); execute 'reset role';
+  perform t.fails(format($q$select public.reject_payment(%L, 'x')$q$, o3), s1, null);
+  perform t.fails(format($q$select public.reject_payment(%L, 'x')$q$, o3), 'b0000000-0000-0000-0000-00000000000b', 'not found');
+  perform t.as_user('a0000000-0000-0000-0000-00000000000a'); perform public.reject_payment(o3, 'The amount is wrong'); execute 'reset role';
+  perform t.eq('rejected status', (select payment_status from orders where id=o3), 'rejected');
+  perform t.eq('reject reason saved', (select payment_reject_reason from orders where id=o3), 'The amount is wrong');
+  perform t.eq('student told: rejected', (select count(*) from notifications where user_id=s1 and kind='payment_rejected'), 1::bigint);
+  perform t.fails(format($q$select public.reject_payment(%L, 'x')$q$, o3), 'a0000000-0000-0000-0000-00000000000a', 'no submitted receipt');
+  perform t.as_user(s1); perform public.claim_payment(o3, 'RIGHT', null); execute 'reset role';
+  perform t.eq('resubmit goes back to review', (select payment_claimed from orders where id=o3), true);
+  perform t.eq('resubmit clears reason', (select payment_reject_reason from orders where id=o3), null);
+  perform t.as_user('a0000000-0000-0000-0000-00000000000a'); perform public.confirm_payment(o3, 'DuitNow QR', 'OK'); execute 'reset role';
+  perform t.eq('verified after resubmit', (select payment_status from orders where id=o3), 'paid');
+  update inventory_items set unit_cost = 2.5 where name='Chicken';
+  perform t.eq('unit cost stored', (select unit_cost from inventory_items where name='Chicken'), 2.5::numeric);
+end $$;
 select 'ALL DATABASE RULE TESTS PASSED' as result;

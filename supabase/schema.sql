@@ -40,6 +40,7 @@ create table if not exists public.inventory_items (
   quantity numeric(12,3) not null default 0 check (quantity >= 0),
   reorder_level numeric(12,3) not null default 0 check (reorder_level >= 0),
   available boolean not null default true,
+  unit_cost numeric(10,4) check (unit_cost is null or unit_cost >= 0),   -- RM per unit, used for ingredient cost and profit
   created_at timestamptz not null default now()
 );
 
@@ -76,7 +77,8 @@ create table if not exists public.orders (
   pickup_time text not null default 'ASAP',   -- no longer chosen by students; see eta_min / eta_max
   payment_method text not null
     check (payment_method in ('DuitNow QR','Online Banking (FPX)','Touch ''n Go eWallet','Cash on pickup')),
-  payment_status text not null default 'unpaid' check (payment_status in ('unpaid','paid','refunded')),
+  payment_status text not null default 'unpaid' check (payment_status in ('unpaid','paid','refunded','rejected')),
+  payment_reject_reason text,
   payment_claimed boolean not null default false,   -- student says they paid; vendor must still confirm
   payment_ref text,
   paid_at timestamptz,
@@ -88,6 +90,14 @@ create table if not exists public.orders (
   stock_deducted jsonb,                              -- inventory taken for this order (null = not yet deducted)
   created_at timestamptz not null default now()
 );
+
+-- Upgrade for databases created before payment review and ingredient costs existed.
+alter table public.orders add column if not exists payment_reject_reason text;
+alter table public.inventory_items add column if not exists unit_cost numeric(10,4) check (unit_cost is null or unit_cost >= 0);
+do $$ begin
+  alter table public.orders drop constraint if exists orders_payment_status_check;
+  alter table public.orders add constraint orders_payment_status_check check (payment_status in ('unpaid','paid','refunded','rejected'));
+end $$;
 
 create table if not exists public.order_items (
   id uuid primary key default gen_random_uuid(),
@@ -357,7 +367,7 @@ begin
   if o.status = 'Cancelled' then raise exception 'This order was cancelled'; end if;
   if o.payment_status = 'paid' then raise exception 'This order is already marked as paid'; end if;
   ref := coalesce(nullif(trim(p_ref),''), 'PAY-' || o.order_no);
-  update public.orders set payment_status = 'paid', payment_method = p_method, payment_ref = ref, paid_at = now(), payment_claimed = false where id = o.id;
+  update public.orders set payment_status = 'paid', payment_method = p_method, payment_ref = ref, paid_at = now(), payment_claimed = false, payment_reject_reason = null where id = o.id;
   insert into public.payment_events (order_id, vendor_id, kind, amount, method, reference) values (o.id, o.vendor_id, 'payment', o.total, p_method, ref);
 end $$;
 
@@ -377,10 +387,27 @@ drop function if exists public.claim_payment(uuid, text);
 create or replace function public.claim_payment(p_order uuid, p_ref text default null, p_proof text default null) returns void
 language plpgsql security definer set search_path = public as $$
 begin
-  update public.orders set payment_claimed = true, payment_ref = coalesce(nullif(trim(p_ref),''), payment_ref), payment_proof = coalesce(p_proof, payment_proof)
-  where id = p_order and customer_id = auth.uid() and payment_status = 'unpaid' and status <> 'Cancelled';
+  update public.orders set payment_status = 'unpaid', payment_claimed = true, payment_reject_reason = null,
+    payment_ref = coalesce(nullif(trim(p_ref),''), payment_ref), payment_proof = coalesce(p_proof, payment_proof)
+  where id = p_order and customer_id = auth.uid() and payment_status in ('unpaid','rejected') and status <> 'Cancelled';
   if not found then raise exception 'Order not found'; end if;
 end $$;
+
+-- Vendor rejects a submitted receipt (wrong amount, unreadable, money not received). The student can submit again.
+create or replace function public.reject_payment(p_order uuid, p_reason text default null) returns void
+language plpgsql security definer set search_path = public as $$
+declare o public.orders%rowtype;
+begin
+  select * into o from public.orders where id = p_order for update;
+  if not found or not public.owns_vendor(o.vendor_id) then raise exception 'Order not found'; end if;
+  if o.status = 'Cancelled' then raise exception 'This order was cancelled'; end if;
+  if o.payment_status <> 'unpaid' or not o.payment_claimed then raise exception 'There is no submitted receipt to reject'; end if;
+  update public.orders set payment_status = 'rejected', payment_claimed = false,
+    payment_reject_reason = coalesce(nullif(trim(p_reason),''), 'The stall could not verify this payment.') where id = o.id;
+end $$;
+revoke all on function public.reject_payment(uuid, text) from public, anon;
+grant execute on function public.reject_payment(uuid, text) to authenticated;
+
 
 create or replace function public.cancel_my_order(p_order uuid) returns void
 language plpgsql security definer set search_path = public as $$
@@ -505,6 +532,9 @@ begin
   end if;
   if new.payment_claimed and not old.payment_claimed then
     perform public.notify(owner, 'payment_sent', new.customer_name || ' says they paid', ono || ' · RM ' || to_char(new.total, 'FM999990.00') || case when new.payment_proof is not null then ' · receipt attached' else '' end, '/business/payments');
+  end if;
+  if new.payment_status = 'rejected' and old.payment_status is distinct from 'rejected' then
+    perform public.notify(new.customer_id, 'payment_rejected', 'Receipt not accepted', ono || ': ' || coalesce(new.payment_reject_reason, 'please check your payment') || '. You can submit it again.', '/orders');
   end if;
   if new.payment_status = 'paid' and old.payment_status is distinct from 'paid' then
     perform public.notify(new.customer_id, 'payment_confirmed', 'Payment confirmed', ono || ' is marked paid.', '/orders');

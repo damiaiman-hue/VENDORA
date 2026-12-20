@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useAuth } from '../lib/auth.jsx'
 import { Link, Redirect, useRouter } from '../lib/router.jsx'
 import { Avatar, Icon, ToastProvider } from '../lib/ui.jsx'
-import { stockState } from '../lib/util.js'
+import { owes, stockState } from '../lib/util.js'
 import { Brand, FullPageLoading, LoginPage, VendorRegister } from '../auth/AuthPages.jsx'
 import { useVendorData, VendorDataProvider } from './data.jsx'
 import VendorOverview from './Overview.jsx'
@@ -31,7 +31,7 @@ function Shell({ path }) {
   const [open, setOpen] = useState(false)
   const badge = {
     '/business/orders': orders.filter((o) => o.status === 'Pending').length,
-    '/business/payments': orders.filter((o) => o.status !== 'Cancelled' && o.payment_status === 'unpaid').length,
+    '/business/payments': orders.filter(owes).length,
     '/business/inventory': inventory.filter((i) => stockState(i) !== 'ok').length,
   }
   const Page = PAGES[path] || VendorOverview
