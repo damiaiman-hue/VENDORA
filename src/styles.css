@@ -335,3 +335,11 @@ tr:last-child td{border-bottom:0}.r{text-align:right}
 @media (max-width:520px){.gsteps li .btn{margin-left:38px}}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .stats-5 .stat b{white-space:nowrap;font-size:clamp(19px,5.4vw,28px)}
+.gbody{flex:1 1 0;min-width:0}
+.gsteps li.next{align-items:flex-start}
+.gsteps li.next .gbody{flex:1 1 220px;min-width:min(100%,220px)}
+.gsteps li.next .gmark{margin-top:1px}
+.gsteps li.next .gbody > b{display:block;padding-top:2px}
+.gsteps .picker{flex-wrap:wrap;align-items:center}
+.gsteps .field{max-width:360px}
+@media (max-width:520px){.gsteps li.next .btn{margin-left:38px}.gsteps li.next .gbody{flex-basis:calc(100% - 40px)}}
