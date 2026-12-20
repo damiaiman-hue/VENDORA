@@ -129,6 +129,7 @@ alter table public.orders add column if not exists delivery_zone text not null d
 alter table public.orders add column if not exists travel_minutes int not null default 0;
 alter table public.orders add column if not exists eta_min int not null default 0;
 alter table public.orders add column if not exists eta_max int not null default 0;
+alter table public.orders add column if not exists delivery_photo text;      -- photo of where the food was left, in the private 'proofs' bucket
 alter table public.orders add column if not exists payment_proof text;      -- storage path in the private 'proofs' bucket
 alter table public.orders alter column pickup_time set default 'ASAP';
 alter table public.vendors add column if not exists delivery_fee numeric(6,2) not null default 0;
@@ -185,15 +186,8 @@ create or replace function public.can_order() returns boolean
 language sql stable security definer set search_path = public as $$
   select coalesce((select role = 'customer' or is_customer from public.profiles where id = auth.uid()), false)
 $$;
--- A business owner can switch on ordering for their own login. Nobody can do the reverse or change their role.
-create or replace function public.enable_customer_access() returns void
-language plpgsql security definer set search_path = public as $$
-begin
-  if auth.uid() is null then raise exception 'Please log in first'; end if;
-  update public.profiles set is_customer = true where id = auth.uid();
-end $$;
-revoke all on function public.enable_customer_access() from public, anon;
-grant execute on function public.enable_customer_access() to authenticated;
+-- Customer and business accounts stay separate: nobody can switch their own account to the other kind.
+drop function if exists public.enable_customer_access();
 
 -- Creates the profile (and the business, for vendors) as soon as a user signs up.
 -- The sign-up form sends these details as user metadata, so this also works when email confirmation is on.
@@ -357,6 +351,7 @@ begin
   select * into o from public.orders where id = p_order for update;
   if not found or not public.owns_vendor(o.vendor_id) then raise exception 'Order not found'; end if;
   if p_status not in ('Pending','Confirmed','Preparing','Ready for Pickup','Completed','Cancelled') then raise exception 'Invalid status'; end if;
+  if p_status = 'Completed' and o.fulfilment = 'delivery' and o.delivery_photo is null then raise exception 'Add a photo of where you left the food first'; end if;
   want := p_status in ('Confirmed','Preparing','Ready for Pickup','Completed');
 
   if want and o.stock_deducted is null then
@@ -441,6 +436,20 @@ begin
 end $$;
 
 revoke all on function public.place_order(uuid, jsonb, text, text, text, text, text, timestamptz) from public, anon;
+-- The business attaches a photo of where the food was left, then marks the order delivered.
+create or replace function public.set_delivery_photo(p_order uuid, p_photo text) returns void
+language plpgsql security definer set search_path = public as $$
+declare o public.orders%rowtype;
+begin
+  select * into o from public.orders where id = p_order for update;
+  if not found or not public.owns_vendor(o.vendor_id) then raise exception 'Order not found'; end if;
+  if o.fulfilment <> 'delivery' then raise exception 'This is a pickup order'; end if;
+  if o.status = 'Cancelled' then raise exception 'This order was cancelled'; end if;
+  if p_photo is null or length(trim(p_photo)) = 0 then raise exception 'Add a photo of where you left the food'; end if;
+  update public.orders set delivery_photo = p_photo where id = o.id;
+end $$;
+revoke all on function public.set_delivery_photo(uuid, text) from public, anon;
+grant execute on function public.set_delivery_photo(uuid, text) to authenticated;
 revoke all on function public.set_order_status(uuid, text) from public, anon;
 revoke all on function public.confirm_payment(uuid, text, text) from public, anon;
 revoke all on function public.mark_refunded(uuid) from public, anon;
@@ -477,7 +486,8 @@ drop policy if exists "proofs read" on storage.objects;
 create policy "proofs read" on storage.objects for select to authenticated
   using (bucket_id = 'proofs' and (
     (storage.foldername(name))[1] = auth.uid()::text
-    or exists (select 1 from public.orders o where o.payment_proof = storage.objects.name and public.owns_vendor(o.vendor_id))));
+    or exists (select 1 from public.orders o where o.payment_proof = storage.objects.name and public.owns_vendor(o.vendor_id))
+    or exists (select 1 from public.orders o where o.delivery_photo = storage.objects.name and (o.customer_id = auth.uid() or public.owns_vendor(o.vendor_id)))));
 
 -- ============ FAVOURITES (students) ============
 create table if not exists public.favourite_vendors (
@@ -548,6 +558,8 @@ begin
       end if;
     elsif new.status = 'Confirmed' then
       perform public.notify(new.customer_id, 'order_confirmed', 'Order ' || ono || ' confirmed', 'The stall accepted your order. Collection number ' || new.collection_code || '.', '/orders');
+    elsif new.status = 'Completed' and new.fulfilment = 'delivery' then
+      perform public.notify(new.customer_id, 'order_delivered', 'Order ' || ono || ' delivered', 'Open the order to see where it was left.', '/orders');
     elsif new.status = 'Ready for Pickup' then
       perform public.notify(new.customer_id, 'order_ready',
         case when new.fulfilment = 'delivery' then 'Your order is on the way' else 'Your order is ready for pickup' end,

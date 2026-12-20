@@ -12,7 +12,7 @@ export default function CustomerLayout({ children }) {
   const [open, setOpen] = useState(false)
   const cart = useCart()
   const n = cartCount(cart)
-  const isCustomer = user && (profile?.role === 'customer' || profile?.is_customer)
+  const isCustomer = user && profile?.role === 'customer'
   const cur = (p) => (path === p || (p !== '/' && path.startsWith(p + '/')) ? 'page' : undefined)
   const go = () => setOpen(false)
 
@@ -28,7 +28,6 @@ export default function CustomerLayout({ children }) {
             <Link to="/orders" aria-current={cur('/orders')} onClick={go}>My Orders</Link>
             <Link to="/account" aria-current={cur('/account')} onClick={go}>My Account</Link>
             <Link to="/cart" aria-current={cur('/cart')} onClick={go}><Icon name="cart" />Cart {n > 0 && <span className="cart-badge">{n}</span>}</Link>
-            {profile?.role === 'vendor' && isCustomer && <Link to="/business" onClick={go}>My business</Link>}
             {isCustomer
               ? <button className="linkish" onClick={async () => { go(); await logout(); navigate('/') }}>Log out</button>
               : <Link to="/start" className="btn btn-primary btn-sm" onClick={go}>Login / Sign Up</Link>}

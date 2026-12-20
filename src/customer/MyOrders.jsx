@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import * as api from '../lib/api.js'
 import { useAuth } from '../lib/auth.jsx'
 import { useLoad } from '../lib/hooks.js'
-import { Link } from '../lib/router.jsx'
+import { Link, useRouter } from '../lib/router.jsx'
 import PayInfo from '../lib/PayInfo.jsx'
 import EtaBanner from '../lib/Eta.jsx'
 import ProofImage from '../lib/ProofImage.jsx'
@@ -15,9 +15,13 @@ const STEPS = ['Pending', 'Confirmed', 'Preparing', 'Ready for Pickup', 'Complet
 const STEP_LABEL = { Pending: 'Placed', Confirmed: 'Confirmed', Preparing: 'Preparing', 'Ready for Pickup': 'Ready', Completed: 'Collected' }
 const STEP_LABEL_DELIVERY = { ...STEP_LABEL, 'Ready for Pickup': 'On the way', Completed: 'Delivered' }
 
-function OrderCard({ o, reload }) {
+function OrderCard({ o, reload, autoPay }) {
   const toast = useToast()
   const [paying, setPaying] = useState(false)
+  const asked = useRef(false)
+  useEffect(() => {
+    if (autoPay && !asked.current && (o.payment_status === 'unpaid' || o.payment_status === 'rejected') && o.payment_method !== 'Cash on pickup' && !o.payment_claimed && o.status !== 'Cancelled') { asked.current = true; setPaying(true) }
+  }, [autoPay, o.payment_status, o.payment_method, o.payment_claimed, o.status])
   const [ref, setRef] = useState('')
   const [proof, setProof] = useState(null)
   const [proofPrev, setProofPrev] = useState(null)
@@ -48,6 +52,7 @@ function OrderCard({ o, reload }) {
         <div className="irow total"><span>Total</span><span className="price">{money(o.total)}</span></div>
       </div>
       <p className="muted small">{isDelivery(o) ? `Delivery to ${o.delivery_zone}, ${o.delivery_address}` : 'Pickup'} · {o.payment_method}</p>
+      {o.delivery_photo && <div className="note note-ok" style={{ flexDirection: 'column', alignItems: 'stretch' }}><span><b>Delivered.</b> This is where the stall left your food:</span><ProofImage path={o.delivery_photo} alt="Where your food was left" what="photo" /></div>}
       {o.status === 'Ready for Pickup' && !isDelivery(o) && <div className="note note-ok"><Icon name="check" />Collect it at {o.vendors?.location || 'the stall'}.</div>}
       <div className="row">
         {o.payment_status === 'rejected' && o.status !== 'Cancelled' && <div className="note" style={{ flexBasis: '100%' }}><Icon name="alert" /><span><b>Receipt not accepted.</b> {o.payment_reject_reason}. Please check and send it again.</span></div>}
@@ -65,7 +70,7 @@ function OrderCard({ o, reload }) {
         </ConfirmDialog>
       )}
       {paying && (
-        <Modal title="Tell the stall you have paid" onClose={() => setPaying(false)}
+        <Modal title="Pay for your order" onClose={() => setPaying(false)}
           footer={<><button className="btn" onClick={() => setPaying(false)}>Back</button><button className="btn btn-primary" disabled={busy} onClick={() => { if (!proof) { setProofErr('Add a photo of your receipt first. The stall needs it to confirm your payment.'); return } run(() => api.claimPayment(o.id, ref, proof), 'Sent. The stall will verify your payment.') }}>Send to stall</button></>}>
           <p>Pay {money(o.total)} to {o.vendors?.name} using {o.payment_method}. This does not mark the order as paid. The stall does that after checking the money arrived.</p>
           <PayInfo vendor={o.vendors} method={o.payment_method} delivery={isDelivery(o)} />
@@ -86,6 +91,8 @@ function OrderCard({ o, reload }) {
 
 export default function MyOrdersPage() {
   const { user, profile, loading: authLoading } = useAuth()
+  const { query } = useRouter()
+  const payId = query.get('pay')
   const ok = user && profile?.role === 'customer'
   const { data, loading, error, reload } = useLoad(() => (ok ? api.listMyOrders() : Promise.resolve([])), [ok], 8000)
   if (authLoading) return <Spinner />
@@ -97,7 +104,7 @@ export default function MyOrdersPage() {
       <p className="muted" style={{ marginBottom: 28 }}>Status and payment update here automatically.</p>
       {loading ? <Spinner /> : error ? <ErrorNote onRetry={reload}>{error}</ErrorNote>
         : data.length === 0 ? <Empty title="No orders yet"><Link to="/explore">Order your first meal</Link></Empty>
-        : <div className="stack">{data.map((o) => <OrderCard key={o.id} o={o} reload={reload} />)}</div>}
+        : <div className="stack">{data.map((o) => <OrderCard key={o.id} o={o} reload={reload} autoPay={payId === o.id} />)}</div>}
     </section>
   )
 }

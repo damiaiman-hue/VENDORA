@@ -52,10 +52,11 @@ export default function CartPage() {
     if (addressErr || methodErr) return
     setBusy(true)
     try {
-      await api.placeOrder({ vendorId: cart.vendorId, items: cart.lines.map((l) => ({ menu_item_id: l.id, quantity: l.qty })), method: chosen, note, fulfilment: delivery ? 'delivery' : 'pickup', address, zone: zone?.name, schedule: later ? slotIso : null })
+      const newId = await api.placeOrder({ vendorId: cart.vendorId, items: cart.lines.map((l) => ({ menu_item_id: l.id, quantity: l.qty })), method: chosen, note, fulfilment: delivery ? 'delivery' : 'pickup', address, zone: zone?.name, schedule: later ? slotIso : null })
       cartClear()
-      toast('Order placed. Your collection number is on My Orders.')
-      navigate('/orders')
+      const online = chosen !== 'Cash on pickup'
+      toast(online ? 'Order placed. Pay now to confirm it with the stall.' : 'Order placed. Your collection number is on My Orders.')
+      navigate(online && newId ? '/orders?pay=' + newId : '/orders')
     } catch (x) { setErr(x.message) } finally { setBusy(false) }
   }
 

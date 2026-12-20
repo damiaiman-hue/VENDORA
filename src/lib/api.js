@@ -48,7 +48,7 @@ export async function signUpVendor(f) {
     },
   })
   if (error) throw new Error(error.message)
-  if (data.user && data.user.identities?.length === 0) throw new Error('That email is already registered. Log in instead. Business owners can choose to order food with the same login.')
+  if (data.user && data.user.identities?.length === 0) throw new Error('This email already has a Vendora account. A customer account and a business account need different emails, so use another email, or log in if it is yours.')
   if (data.session && f.logoFile) {
     try {
       const url = await uploadImage(f.logoFile, 'logo')
@@ -67,7 +67,7 @@ export async function signUpCustomer(f) {
     options: { data: { role: 'customer', full_name: f.fullName, phone: f.phone, whatsapp: f.whatsapp } },
   })
   if (error) throw new Error(error.message)
-  if (data.user && data.user.identities?.length === 0) throw new Error('That email is already registered. Log in instead. Business owners can choose to order food with the same login.')
+  if (data.user && data.user.identities?.length === 0) throw new Error('This email already has a Vendora account. A customer account and a business account need different emails, so use another email, or log in if it is yours.')
   return { needsConfirmation: !data.session }
 }
 
@@ -91,9 +91,6 @@ export async function getSession() {
   let vendor = null
   if (profile?.role === 'vendor') vendor = unwrap(await supabase.from('vendors').select('*').eq('owner_id', user.id).maybeSingle())
   return { user: { id: user.id, email: user.email }, profile, vendor }
-}
-export async function enableCustomerAccess() {
-  unwrap(await supabase.rpc('enable_customer_access'))
 }
 export async function updatePassword(password) {
   const { error } = await supabase.auth.updateUser({ password })
@@ -213,6 +210,13 @@ export async function claimPayment(id, ref, proofFile) {
     if (error) throw new Error(error.message)
   }
   unwrap(await supabase.rpc('claim_payment', { p_order: id, p_ref: ref || null, p_proof: proof }))
+}
+export async function setDeliveryPhoto(id, file) {
+  if (!file) throw new Error('Add a photo of where you left the food')
+  const path = `${await uid()}/delivery-${id}-${Date.now()}.${ext(file)}`
+  const { error } = await supabase.storage.from('proofs').upload(path, file, { upsert: true })
+  if (error) throw new Error(error.message)
+  unwrap(await supabase.rpc('set_delivery_photo', { p_order: id, p_photo: path }))
 }
 export async function proofUrl(path) {
   const { data, error } = await supabase.storage.from('proofs').createSignedUrl(path, 3600)

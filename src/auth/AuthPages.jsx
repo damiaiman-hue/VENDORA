@@ -3,7 +3,7 @@ import { emailError, hasErrors, nameError, passwordError, phoneError } from '../
 import * as api from '../lib/api.js'
 import { useAuth } from '../lib/auth.jsx'
 import { Link, useRouter } from '../lib/router.jsx'
-import { Field, Icon, ImagePicker, Spinner } from '../lib/ui.jsx'
+import { Field, Icon, ImagePicker, PasswordInput, Spinner } from '../lib/ui.jsx'
 import { UTM_LOCATIONS } from '../lib/util.js'
 
 export function Brand({ to = '/' }) {
@@ -43,15 +43,8 @@ export function LoginPage({ role }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [tried, setTried] = useState(false)
-  const [offer, setOffer] = useState(false)
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
   const ve = tried ? { email: emailError(f.email), password: f.password ? '' : 'Enter your password.' } : {}
-  async function becomeCustomer() {
-    setBusy(true); setErr('')
-    try { await api.enableCustomerAccess(); await refresh(); navigate(query.get('next') || '/explore') }
-    catch (x) { setErr(x.message || 'Could not switch this on') } finally { setBusy(false) }
-  }
-  async function declineOffer() { await api.signOut(); await refresh(); setOffer(false); setF({ email: '', password: '' }) }
 
   async function submit(e) {
     e.preventDefault()
@@ -61,12 +54,9 @@ export function LoginPage({ role }) {
     try {
       await api.signIn(f.email.trim(), f.password)
       const s = await api.getSession()
-      if (!vendor && s.profile?.role === 'vendor' && !s.profile.is_customer) {
-        setOffer(true); return   // a business owner: ask before letting this login order food too
-      }
-      if (vendor && s.profile?.role !== 'vendor') {
+      if (s.profile?.role !== role) {
         await api.signOut(); await refresh()
-        throw new Error('This is a customer account. Use the customer login instead.')
+        throw new Error(vendor ? 'This is a customer account. Use the customer login instead.' : 'This is a business account. To order food, register a customer account with a different email.')
       }
       await refresh()
       navigate(query.get('next') || (vendor ? '/business' : '/explore'))
@@ -80,28 +70,18 @@ export function LoginPage({ role }) {
       heading={vendor ? 'Run your stall from one calm place.' : 'Hungry? Order ahead and skip the queue.'}
       blurb={vendor ? 'Manage orders, payments, stock and your menu in one dashboard.' : 'Pick a UTM stall, choose a pickup time and track your order.'}>
       <div><h2>{vendor ? 'Business login' : 'Customer login'}</h2><p className="muted" style={{ marginTop: 6 }}>Welcome back. Enter your email and password.</p></div>
-      {offer ? (
-        <div className="stack">
-          <div className="note"><Icon name="alert" /><span>This login belongs to a <b>business account</b>. Do you also want to use it to order food as a customer? Your business stays as it is, and you can open either side with the same email and password.</span></div>
-          {err && <div className="note note-err" role="alert"><Icon name="alert" />{err}</div>}
-          <button className="btn btn-primary btn-block" disabled={busy} onClick={becomeCustomer}>{busy ? 'Setting up…' : 'Yes, let me order as a customer'}</button>
-          <button className="btn btn-block" disabled={busy} onClick={declineOffer}>No, log out</button>
-          <p className="muted small">Just want your business dashboard? <Link to="/business">Open it</Link>.</p>
-        </div>
-      ) : (<>
+
       <DemoHint role={role} fill={(a) => setF({ email: a.email, password: a.password })} />
       <form className="form" onSubmit={submit} noValidate>
         <Field label="Email" error={ve.email}><input className="input" type="email" autoComplete="username" value={f.email} onChange={set('email')} /></Field>
-        <Field label="Password" error={ve.password}><input className="input" type="password" autoComplete="current-password" value={f.password} onChange={set('password')} /></Field>
+        <Field label="Password" error={ve.password}><PasswordInput autoComplete="current-password" value={f.password} onChange={set('password')} /></Field>
         {err && <div className="note note-err" role="alert"><Icon name="alert" />{err}</div>}
         <button className="btn btn-primary btn-block" disabled={busy}>{busy ? 'Logging in…' : 'Log in'}</button>
       </form>
       <p className="muted">
         {vendor ? <>New here? <Link to="/business/register">Register your business</Link></> : <>No account yet? <Link to="/signup">Sign up</Link></>}
       </p>
-      {!vendor && <p className="muted small">Run a stall? Log in here with your business email to order food too.</p>}
       <p className="muted small">{vendor ? 'Not a business owner? ' : 'Not a customer? '}<Link to="/start">Switch role</Link></p>
-      </>)}
     </AuthFrame>
   )
 }
@@ -109,14 +89,14 @@ export function LoginPage({ role }) {
 export function CustomerSignup() {
   const { refresh } = useAuth()
   const { navigate } = useRouter()
-  const [f, setF] = useState({ fullName: '', email: '', password: '', phone: '', whatsapp: '' })
+  const [f, setF] = useState({ fullName: '', email: '', password: '', confirm: '', phone: '', whatsapp: '' })
   const [same, setSame] = useState(true)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [done, setDone] = useState(false)
   const [tried, setTried] = useState(false)
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
-  const ve = { fullName: nameError(f.fullName, 'full name'), email: emailError(f.email), password: passwordError(f.password), phone: phoneError(f.phone), whatsapp: same ? '' : phoneError(f.whatsapp, 'WhatsApp number') }
+  const ve = { fullName: nameError(f.fullName, 'full name'), email: emailError(f.email), password: passwordError(f.password), confirm: f.confirm !== f.password ? 'Passwords do not match.' : '', phone: phoneError(f.phone), whatsapp: same ? '' : phoneError(f.whatsapp, 'WhatsApp number') }
 
   async function submit(e) {
     e.preventDefault()
@@ -145,7 +125,8 @@ export function CustomerSignup() {
           <form className="form" onSubmit={submit} noValidate>
             <Field label="Full name" error={tried && ve.fullName}><input className="input" value={f.fullName} onChange={set('fullName')} /></Field>
             <Field label="Email" error={tried && ve.email}><input className="input" type="email" value={f.email} onChange={set('email')} /></Field>
-            <Field label="Password" hint="At least 8 characters, with a letter and a number" error={tried && ve.password}><input className="input" type="password" value={f.password} onChange={set('password')} autoComplete="new-password" /></Field>
+            <Field label="Password" hint="At least 8 characters, with a letter and a number" error={tried && ve.password}><PasswordInput value={f.password} onChange={set('password')} /></Field>
+            <Field label="Confirm password" error={tried && ve.confirm}><PasswordInput value={f.confirm} onChange={set('confirm')} /></Field>
             <Field label="Phone number" error={tried && ve.phone}><input className="input" type="tel" placeholder="012-345 6789" value={f.phone} onChange={set('phone')} /></Field>
             <label className="check"><input type="checkbox" checked={same} onChange={(e) => setSame(e.target.checked)} />My WhatsApp number is the same</label>
             {!same && <Field label="WhatsApp number" error={tried && ve.whatsapp}><input className="input" type="tel" value={f.whatsapp} onChange={set('whatsapp')} /></Field>}
@@ -153,7 +134,7 @@ export function CustomerSignup() {
             <button className="btn btn-primary btn-block" disabled={busy}>{busy ? 'Creating account…' : 'Create account'}</button>
           </form>
           <p className="muted">Already registered? <Link to="/login">Log in</Link></p>
-          <p className="muted small">Already run a business here? Log in with that email on the customer login to order food with it. <Link to="/login">Customer login</Link></p>
+          <p className="muted small">Run a business? Register your business separately, and use a different email here to order food.</p>
           <p className="muted small">Not a customer? <Link to="/start">Switch role</Link></p>
         </>
       )}
@@ -164,7 +145,7 @@ export function CustomerSignup() {
 export function VendorRegister() {
   const { refresh } = useAuth()
   const { navigate } = useRouter()
-  const [f, setF] = useState({ businessName: '', ownerName: '', email: '', password: '', phone: '', whatsapp: '', description: '', location: UTM_LOCATIONS[0] })
+  const [f, setF] = useState({ businessName: '', ownerName: '', email: '', password: '', confirm: '', phone: '', whatsapp: '', description: '', location: UTM_LOCATIONS[0] })
   const [logo, setLogo] = useState(null)
   const [same, setSame] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -172,7 +153,7 @@ export function VendorRegister() {
   const [done, setDone] = useState(null)
   const [tried, setTried] = useState(false)
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
-  const ve = { businessName: nameError(f.businessName, 'business name'), ownerName: nameError(f.ownerName, "owner's name"), email: emailError(f.email), password: passwordError(f.password), phone: phoneError(f.phone), whatsapp: same ? '' : phoneError(f.whatsapp, 'WhatsApp number'), description: f.description.trim().length < 10 ? 'Tell students a little about your food (at least 10 characters).' : '' }
+  const ve = { businessName: nameError(f.businessName, 'business name'), ownerName: nameError(f.ownerName, "owner's name"), email: emailError(f.email), password: passwordError(f.password), confirm: f.confirm !== f.password ? 'Passwords do not match.' : '', phone: phoneError(f.phone), whatsapp: same ? '' : phoneError(f.whatsapp, 'WhatsApp number'), description: f.description.trim().length < 10 ? 'Tell students a little about your food (at least 10 characters).' : '' }
 
   async function submit(e) {
     e.preventDefault()
@@ -204,7 +185,8 @@ export function VendorRegister() {
             <Field label="Owner's name" error={tried && ve.ownerName}><input className="input" value={f.ownerName} onChange={set('ownerName')} /></Field>
             <div className="grid2">
               <Field label="Email" error={tried && ve.email}><input className="input" type="email" value={f.email} onChange={set('email')} /></Field>
-              <Field label="Password" hint="At least 8 characters, with a letter and a number" error={tried && ve.password}><input className="input" type="password" autoComplete="new-password" value={f.password} onChange={set('password')} /></Field>
+              <Field label="Password" hint="At least 8 characters, with a letter and a number" error={tried && ve.password}><PasswordInput value={f.password} onChange={set('password')} /></Field>
+              <Field label="Confirm password" error={tried && ve.confirm}><PasswordInput value={f.confirm} onChange={set('confirm')} /></Field>
             </div>
             <Field label="Phone number" error={tried && ve.phone}><input className="input" type="tel" placeholder="012-345 6789" value={f.phone} onChange={set('phone')} /></Field>
             <label className="check"><input type="checkbox" checked={same} onChange={(e) => setSame(e.target.checked)} />WhatsApp number is the same as my phone</label>

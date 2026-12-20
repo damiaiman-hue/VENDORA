@@ -2,10 +2,9 @@ import { useEffect, useState } from 'react'
 import * as api from '../lib/api.js'
 import { useAuth } from '../lib/auth.jsx'
 import { Link, useRouter } from '../lib/router.jsx'
-import { ErrorNote, Field, Icon, ImagePicker, Switch, useToast } from '../lib/ui.jsx'
+import { ErrorNote, Field, Icon, ImagePicker, PasswordInput, Switch, useToast } from '../lib/ui.jsx'
 import { KOLEJ, UTM_LOCATIONS } from '../lib/util.js'
 import StorageNote from '../lib/StorageNote.jsx'
-import { writeGuide } from './guideState.js'
 import { hasErrors, minutesError, nameError, passwordError, phoneError } from '../lib/validate.js'
 
 export function VendorProfile() {
@@ -37,7 +36,7 @@ export function VendorProfile() {
         delivery_zones: KOLEJ.filter((k) => zones[k]).map((k) => ({ name: k, fee: Math.max(0, Number(zones[k].fee) || 0), minutes: Math.min(60, Math.max(1, Math.round(Number(zones[k].minutes) || 10))) })),
       }
       if (file) patch.logo_url = await api.uploadImage(file, 'logo')
-      await api.updateVendor(patch); if (focus === 'eta') writeGuide(vendor.id, { eta: true }); await refresh(); toast('Business profile saved')
+      await api.updateVendor(patch); await refresh(); toast('Business profile saved')
     } catch (x) { setErr(x.message) } finally { setBusy(false) }
   }
   return (
@@ -56,16 +55,16 @@ export function VendorProfile() {
         <Field id="eta-settings" label="Usual preparing time (minutes)" hint="Students see an estimate based on this, like on a delivery app." error={tried && ve.prep}><input className="input" type="number" min="5" max="180" value={f.prep_minutes} onChange={set('prep_minutes')} /></Field>
         {f.offers_delivery && (
           <div className="zones">
-            <p className="eyebrow">Delivery fee by kolej</p>
+            <p className="eyebrow">Delivery fee and travel time by kolej</p>
             {tried && ve.zones && <span className="field-e" role="alert" style={{ marginBottom: 8 }}><Icon name="alert" size={14} />{ve.zones}</span>}
-            <p className="field-h" style={{ margin: '0 0 10px' }}>Tick the kolej you deliver to and set a fee and rider time for each. Closer kolej can cost less.</p>
+            <p className="field-h" style={{ margin: '0 0 10px' }}>Tick the kolej you deliver to. For each one set the fee, and the time it takes to get to that college (in minutes). Customers see this as their delivery estimate. Closer kolej can cost less.</p>
             {KOLEJ.map((k) => {
               const z = zones[k]
               return (
                 <div className={'zrow' + (z ? ' on' : '')} key={k}>
                   <label className="zname"><input type="checkbox" checked={Boolean(z)} onChange={(e) => { const n = { ...zones }; if (e.target.checked) n[k] = { fee: '1', minutes: '10' }; else delete n[k]; setZones(n) }} />{k}</label>
                   {z && <><label className="zin"><span>RM</span><input className="input" type="number" min="0" step="0.5" aria-label={'Delivery fee for ' + k} value={z.fee} onChange={(e) => setZones({ ...zones, [k]: { ...z, fee: e.target.value } })} /></label>
-                  <label className="zin"><input className="input" type="number" min="1" max="60" aria-label={'Rider minutes to ' + k} value={z.minutes} onChange={(e) => setZones({ ...zones, [k]: { ...z, minutes: e.target.value } })} /><span>min</span></label></>}
+                  <label className="zin"><input className="input" type="number" min="1" max="60" aria-label={'Minutes to get to ' + k} value={z.minutes} onChange={(e) => setZones({ ...zones, [k]: { ...z, minutes: e.target.value } })} /><span>min to get there</span></label></>}
                 </div>
               )
             })}
@@ -83,6 +82,7 @@ export function VendorSettings() {
   const { navigate } = useRouter()
   const toast = useToast()
   const [pw, setPw] = useState('')
+  const [pw2, setPw2] = useState('')
   const [err, setErr] = useState('')
   async function toggle(v) {
     try { await api.updateVendor({ is_open: v }); await refresh(); toast(v ? 'You are now accepting orders' : 'You have stopped taking orders') } catch (e) { toast(e.message, 'err') }
@@ -90,7 +90,8 @@ export function VendorSettings() {
   async function changePw(e) {
     e.preventDefault(); setErr('')
     if (passwordError(pw)) return setErr(passwordError(pw))
-    try { await api.updatePassword(pw); setPw(''); toast('Password changed') } catch (x) { setErr(x.message) }
+    if (pw !== pw2) return setErr('Passwords do not match.')
+    try { await api.updatePassword(pw); setPw(''); setPw2(''); toast('Password changed') } catch (x) { setErr(x.message) }
   }
   return (
     <div className="stack" style={{ maxWidth: 640 }}>
@@ -101,7 +102,8 @@ export function VendorSettings() {
       <form className="card form" onSubmit={changePw}>
         <h3>Account</h3>
         <Field label="Login email"><input className="input" value={user.email} disabled /></Field>
-        <Field label="New password" hint="At least 8 characters, with a letter and a number"><input className="input" type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} /></Field>
+        <Field label="New password" hint="At least 8 characters, with a letter and a number"><PasswordInput value={pw} onChange={(e) => setPw(e.target.value)} /></Field>
+        <Field label="Confirm new password"><PasswordInput value={pw2} onChange={(e) => setPw2(e.target.value)} /></Field>
         {err && <ErrorNote>{err}</ErrorNote>}
         <button className="btn" disabled={!pw}>Change password</button>
       </form>

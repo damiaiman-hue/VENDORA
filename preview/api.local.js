@@ -213,6 +213,7 @@ function migrate() {
 }
 function applyStatus(o, status, byCustomer = false) {
   const was = o.status
+  if (status === 'Completed' && o.fulfilment === 'delivery' && !o.delivery_photo) throw new Error('Add a photo of where you left the food first')
   const want = ['Confirmed', 'Preparing', 'Ready for Pickup', 'Completed'].includes(status)
   if (want && !o.stock_deducted) {
     const need = {}
@@ -231,6 +232,7 @@ function applyStatus(o, status, byCustomer = false) {
       if (byCustomer) notify(ownerOf(o.vendor_id), 'order_cancelled', orderLabel(o) + ' was cancelled', o.customer_name + ' cancelled this order.', '/business/orders')
       else notify(o.customer_id, 'order_cancelled', 'Order ' + orderLabel(o) + ' was cancelled', 'The stall cancelled your order.', '/orders')
     } else if (status === 'Confirmed') notify(o.customer_id, 'order_confirmed', 'Order ' + orderLabel(o) + ' confirmed', 'The stall accepted your order. Collection number ' + o.collection_code + '.', '/orders')
+    else if (status === 'Completed' && o.fulfilment === 'delivery') notify(o.customer_id, 'order_delivered', 'Order ' + orderLabel(o) + ' delivered', 'Open the order to see where it was left.', '/orders')
     else if (status === 'Ready for Pickup') notify(o.customer_id, 'order_ready', o.fulfilment === 'delivery' ? 'Your order is on the way' : 'Your order is ready for pickup', orderLabel(o) + ' · collection number ' + o.collection_code, '/orders')
   }
 }
@@ -259,7 +261,7 @@ async function createAccount(email, password, role, full_name, phone, whatsapp) 
   await ready
   email = email.trim().toLowerCase()
   if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) throw new Error('Use at least 8 characters with a letter and a number.')
-  if (db.users.find((u) => u.email === email)) throw new Error('That email is already registered. Log in instead. Business owners can choose to order food with the same login.')
+  if (db.users.find((u) => u.email === email)) throw new Error('This email already has a Vendora account. A customer account and a business account need different emails, so use another email, or log in if it is yours.')
   const id = uuid(), salt = uuid()
   db.users.push({ id, email, salt, hash: await hashPw(password, salt) })
   db.profiles.push({ id, role, is_customer: role === 'customer', full_name, phone, whatsapp, created_at: new Date().toISOString() })
@@ -365,10 +367,6 @@ export async function confirmPayment(id, method, ref) {
   markPaid(o, new Date().toISOString(), method, ref && ref.trim())
   notify(o.customer_id, 'payment_confirmed', 'Payment confirmed', orderLabel(o) + ' is marked paid.', '/orders'); persist()
 }
-export async function enableCustomerAccess() {
-  await ready; const p = myProfile(); if (!p) throw new Error('Please log in first')
-  p.is_customer = true; persist()
-}
 export async function rejectPayment(id, reason) {
   const o = await ownOrder(id)
   if (o.status === 'Cancelled') throw new Error('This order was cancelled')
@@ -439,6 +437,14 @@ export async function claimPayment(id, ref, proofFile) {
   o.payment_status = 'unpaid'; o.payment_reject_reason = null; o.payment_claimed = true; if (ref && ref.trim()) o.payment_ref = ref.trim(); if (proofFile) o.payment_proof = await readFile(proofFile)
   if (!was) notify(ownerOf(o.vendor_id), 'payment_sent', o.customer_name + ' says they paid', `${orderLabel(o)} · RM ${o.total.toFixed(2)}${o.payment_proof ? ' · receipt attached' : ''}`, '/business/payments')
   persist()
+}
+export async function setDeliveryPhoto(id, file) {
+  await ready
+  if (!file) throw new Error('Add a photo of where you left the food')
+  const o = await ownOrder(id)
+  if (o.fulfilment !== 'delivery') throw new Error('This is a pickup order')
+  if (o.status === 'Cancelled') throw new Error('This order was cancelled')
+  o.delivery_photo = await readFile(file); persist()
 }
 export async function cancelMyOrder(id) {
   await ready

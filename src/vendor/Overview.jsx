@@ -1,5 +1,3 @@
-import { useState } from 'react'
-import * as api from '../lib/api.js'
 import { useAuth } from '../lib/auth.jsx'
 import { Link } from '../lib/router.jsx'
 import { Avatar, ConfirmDialog, Empty, Icon, PayPill, Pill, StatusPill, useToast } from '../lib/ui.jsx'
@@ -8,13 +6,7 @@ import { useVendorData } from './data.jsx'
 import SetupGuide from './SetupGuide.jsx'
 
 export default function VendorOverview() {
-  const { vendor, profile, refresh } = useAuth()
-  const toast = useToast()
-  const [askCustomer, setAskCustomer] = useState(false)
-  async function turnOnCustomer() {
-    try { await api.enableCustomerAccess(); await refresh(); setAskCustomer(false); toast('You can now order food as a customer with this login') }
-    catch (e) { toast(e.message, 'err') }
-  }
+  const { vendor } = useAuth()
   const { orders, inventory } = useVendorData()
   const today = orders.filter((o) => isToday(o.created_at))
   const live = today.filter((o) => o.status !== 'Cancelled')
@@ -29,14 +21,7 @@ export default function VendorOverview() {
     <div className="stack" style={{ gap: 32 }}>
       <div className="vhead">
         <div><p className="eyebrow">NO. 01 · <b>GOOD DAY</b></p><h1>Good day, {vendor.name}</h1><p className="sub">Here is how today is going.</p></div>
-        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-          <Link to={'/shop/' + vendor.id} className="btn"><Icon name="store" />See your shop as a customer</Link>
-          {profile?.is_customer
-            ? <Link to="/explore" className="btn">Order as a customer</Link>
-            : <button className="btn" onClick={() => setAskCustomer(true)}>Order food with this login</button>}
-        </div>
       </div>
-      {askCustomer && <ConfirmDialog title="Order food with this login?" confirmLabel="Yes, switch it on" cancelLabel="Not now" onCancel={() => setAskCustomer(false)} onConfirm={turnOnCustomer}><p>Your business account stays as it is. You will also be able to browse stalls and order food as a customer with the same email and password. Customers cannot open your business dashboard.</p></ConfirmDialog>}
       <SetupGuide />
       <div className="stats">
         <div className="stat"><span>Today's sales</span><b className="num">{money(sales)}</b><small>{live.length} orders, not cancelled</small></div>

@@ -181,7 +181,7 @@ begin
   perform t.eq('unit cost stored', (select unit_cost from inventory_items where name='Chicken'), 2.5::numeric);
 end $$;
 
--- ---- receipt photo is required; a business owner can opt in to order as a customer ----
+-- ---- receipt photo is required; accounts cannot switch kind ----
 do $$
 declare s1 uuid := '51000000-0000-0000-0000-000000000001'; o4 uuid; vb uuid := 'b0000000-0000-0000-0000-00000000000b';
 begin
@@ -190,12 +190,21 @@ begin
   perform t.fails(format($q$select public.claim_payment(%L, 'X', null)$q$, o4), s1, 'photo of your receipt');
   perform t.fails($q$update profiles set is_customer = true where id = 'b0000000-0000-0000-0000-00000000000b'$q$, vb, 'row-level security');
   perform t.fails($q$select public.place_order((select va from ctx), '[]'::jsonb, 'Cash on pickup')$q$, vb, 'Only customer accounts');
-  perform t.as_user(vb); perform public.enable_customer_access(); execute 'reset role';
-  perform t.eq('owner opted in', (select is_customer from profiles where id=vb), true);
-  perform t.eq('role still vendor', (select role from profiles where id=vb), 'vendor');
-  perform t.as_user(vb);
-  perform public.place_order((select va from ctx), jsonb_build_array(jsonb_build_object('menu_item_id',(select mi from ctx),'quantity',1)), 'Cash on pickup'); execute 'reset role';
-  perform t.eq('owner ordered as customer', (select count(*) from orders where customer_id=vb), 1::bigint);
-  perform t.fails($q$select public.set_order_status((select id from orders where customer_id='b0000000-0000-0000-0000-00000000000b' limit 1), 'Confirmed')$q$, vb, 'not found');
+  perform t.fails($q$update profiles set role = 'customer' where id = 'b0000000-0000-0000-0000-00000000000b'$q$, vb, 'row-level security');
+end $$;
+
+-- ---- delivery photo ----
+do $$
+declare s1 uuid := '51000000-0000-0000-0000-000000000001'; va_ uuid := 'a0000000-0000-0000-0000-00000000000a'; vb uuid := 'b0000000-0000-0000-0000-00000000000b'; od uuid;
+begin
+  update vendors set offers_delivery = true where id = (select va from ctx);
+  update orders set fulfilment='delivery', delivery_zone='Kolej Tun Razak', delivery_address='Block A' where id = (select id from orders where customer_id = s1 and status='Pending' limit 1) returning id into od;
+  perform t.fails(format($q$select public.set_order_status(%L, 'Completed')$q$, od), va_, 'where you left the food');
+  perform t.fails(format($q$select public.set_delivery_photo(%L, null)$q$, od), va_, 'photo');
+  perform t.fails(format($q$select public.set_delivery_photo(%L, 'x/y.jpg')$q$, od), vb, 'not found');
+  perform t.as_user(va_); perform public.set_delivery_photo(od, va_::text || '/d.jpg'); perform public.set_order_status(od, 'Completed'); execute 'reset role';
+  perform t.eq('delivered', (select status from orders where id=od), 'Completed');
+  perform t.eq('photo saved', (select delivery_photo is not null from orders where id=od), true);
+  perform t.eq('student told delivered', (select count(*) from notifications where user_id=s1 and kind='order_delivered'), 1::bigint);
 end $$;
 select 'ALL DATABASE RULE TESTS PASSED' as result;

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import * as api from '../lib/api.js'
-import { Avatar, ConfirmDialog, Empty, ErrorNote, Field, Icon, Modal, PayPill, Pill, Spinner, StatusPill, useToast } from '../lib/ui.jsx'
+import { Avatar, ConfirmDialog, ImagePicker, Empty, ErrorNote, Field, Icon, Modal, PayPill, Pill, Spinner, StatusPill, useToast } from '../lib/ui.jsx'
 import ProofImage from '../lib/ProofImage.jsx'
 import { owes, etaText, fmtWhen, fmtClock, isDelivery, money, nextLabel, orderNo, zoneShort, PAY_METHODS, phoneShow, STATUSES, timeOf, waLink, dayOf } from '../lib/util.js'
 import { useAuth } from '../lib/auth.jsx'
@@ -58,6 +58,9 @@ function OrderModal({ id, onClose }) {
   const [busy, setBusy] = useState(false)
   const [askCancel, setAskCancel] = useState(false)
   const [askPaid, setAskPaid] = useState(false)
+  const [askPhoto, setAskPhoto] = useState(false)
+  const [dPhoto, setDPhoto] = useState(null)
+  const [dErr, setDErr] = useState('')
   const o = orders.find((x) => x.id === id)
   if (!o) return null
   const first = o.customer_name.split(' ')[0]
@@ -77,7 +80,17 @@ function OrderModal({ id, onClose }) {
   }
   const next = nextLabel(o)
   // Before an order is marked ready, make sure the vendor has checked the money.
-  function advance() { if (next[0] === 'Ready for Pickup' && owes(o)) setAskPaid(true); else status(next[0]) }
+  function advance() {
+    if (next[0] === 'Ready for Pickup' && owes(o)) setAskPaid(true)
+    else if (next[0] === 'Completed' && dlv && !o.delivery_photo) { setDErr(''); setAskPhoto(true) }
+    else status(next[0])
+  }
+  async function deliver() {
+    if (!dPhoto) { setDErr('Add a photo of where you left the food first.'); return }
+    setBusy(true)
+    try { await api.setDeliveryPhoto(o.id, dPhoto); await api.setOrderStatus(o.id, 'Completed'); toast(`${orderNo(o)} is delivered`); setAskPhoto(false); await reload() }
+    catch (e) { setDErr(e.message) } finally { setBusy(false) }
+  }
   async function verifyThenAdvance() {
     setBusy(true)
     try { await api.confirmPayment(o.id, o.payment_method, o.payment_ref || ''); await api.setOrderStatus(o.id, next[0]); toast(`Payment verified. ${orderNo(o)} is now ${next[0]}`); setAskPaid(false); await reload() }
@@ -114,6 +127,16 @@ function OrderModal({ id, onClose }) {
         {owes(o) && <button className="btn" onClick={() => setPay(true)}><Icon name="check" size={16} />{o.payment_claimed ? 'Review receipt' : 'Verify payment'}</button>}
         {!['Completed', 'Cancelled'].includes(o.status) && <button className="btn btn-danger" disabled={busy} onClick={() => setAskCancel(true)}>Cancel order</button>}
       </div>
+      {o.delivery_photo && <div><p className="eyebrow">Where you left the food</p><ProofImage path={o.delivery_photo} alt="Where the food was left" /></div>}
+      {askPhoto && (
+        <Modal title="Mark as delivered" onClose={() => setAskPhoto(false)} footer={<>
+          <button className="btn" disabled={busy} onClick={() => setAskPhoto(false)}>Back</button>
+          <button className="btn btn-primary" disabled={busy} onClick={deliver}><Icon name="check" size={16} />Mark delivered</button></>}>
+          <p>Take a photo of where you left the food for {first}. They will see it on their order, so they know where to find it.</p>
+          <ImagePicker preview={null} name="Photo" label={dPhoto ? 'Change photo' : 'Add photo'} onPick={(f) => { setDPhoto(f); setDErr('') }} />
+          {dErr && <span className="field-e" role="alert"><Icon name="alert" size={14} />{dErr}</span>}
+        </Modal>
+      )}
       {pay && <ConfirmPaymentModal order={o} onClose={() => setPay(false)} onDone={reload} />}
       {askPaid && (
         <Modal title="Verify if payment has gone through" onClose={() => setAskPaid(false)} footer={<>

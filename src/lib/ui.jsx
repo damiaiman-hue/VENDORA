@@ -44,6 +44,17 @@ export function Field({ id, label, hint, error, children }) {
   return <label id={id} className={'field' + (error ? ' bad' : '')}><span className="field-l">{label}</span>{children}{error ? <span className="field-e" role="alert"><Icon name="alert" size={14} />{error}</span> : hint && <span className="field-h">{hint}</span>}</label>
 }
 
+// Password box with a button that shows or hides what you typed.
+export function PasswordInput({ value, onChange, autoComplete = 'new-password', id }) {
+  const [show, setShow] = useState(false)
+  return (
+    <span className="pw">
+      <input id={id} className="input" type={show ? 'text' : 'password'} autoComplete={autoComplete} value={value} onChange={onChange} />
+      <button type="button" className="pw-t" aria-pressed={show} onClick={(e) => { e.preventDefault(); setShow(!show) }}>{show ? 'Hide' : 'Show'}</button>
+    </span>
+  )
+}
+
 // A clear yes/no question before anything that is hard to undo.
 export function ConfirmDialog({ title, children, confirmLabel = 'Confirm', cancelLabel = 'Go back', danger, busy, onConfirm, onCancel }) {
   return (
