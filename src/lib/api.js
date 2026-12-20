@@ -48,7 +48,7 @@ export async function signUpVendor(f) {
     },
   })
   if (error) throw new Error(error.message)
-  if (data.user && data.user.identities?.length === 0) throw new Error('That email is already registered. Try logging in.')
+  if (data.user && data.user.identities?.length === 0) throw new Error('That email is already registered. Log in instead. Business owners can choose to order food with the same login.')
   if (data.session && f.logoFile) {
     try {
       const url = await uploadImage(f.logoFile, 'logo')
@@ -67,7 +67,7 @@ export async function signUpCustomer(f) {
     options: { data: { role: 'customer', full_name: f.fullName, phone: f.phone, whatsapp: f.whatsapp } },
   })
   if (error) throw new Error(error.message)
-  if (data.user && data.user.identities?.length === 0) throw new Error('That email is already registered. Try logging in.')
+  if (data.user && data.user.identities?.length === 0) throw new Error('That email is already registered. Log in instead. Business owners can choose to order food with the same login.')
   return { needsConfirmation: !data.session }
 }
 
@@ -91,6 +91,9 @@ export async function getSession() {
   let vendor = null
   if (profile?.role === 'vendor') vendor = unwrap(await supabase.from('vendors').select('*').eq('owner_id', user.id).maybeSingle())
   return { user: { id: user.id, email: user.email }, profile, vendor }
+}
+export async function enableCustomerAccess() {
+  unwrap(await supabase.rpc('enable_customer_access'))
 }
 export async function updatePassword(password) {
   const { error } = await supabase.auth.updateUser({ password })

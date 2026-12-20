@@ -40,8 +40,8 @@ export const Empty = ({ title, children }) => (
   <div className="empty"><strong>{title}</strong>{children && <p>{children}</p>}</div>
 )
 
-export function Field({ label, hint, error, children }) {
-  return <label className={'field' + (error ? ' bad' : '')}><span className="field-l">{label}</span>{children}{error ? <span className="field-e" role="alert"><Icon name="alert" size={14} />{error}</span> : hint && <span className="field-h">{hint}</span>}</label>
+export function Field({ id, label, hint, error, children }) {
+  return <label id={id} className={'field' + (error ? ' bad' : '')}><span className="field-l">{label}</span>{children}{error ? <span className="field-e" role="alert"><Icon name="alert" size={14} />{error}</span> : hint && <span className="field-h">{hint}</span>}</label>
 }
 
 // A clear yes/no question before anything that is hard to undo.

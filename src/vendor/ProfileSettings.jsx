@@ -1,14 +1,21 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import * as api from '../lib/api.js'
 import { useAuth } from '../lib/auth.jsx'
 import { Link, useRouter } from '../lib/router.jsx'
 import { ErrorNote, Field, Icon, ImagePicker, Switch, useToast } from '../lib/ui.jsx'
 import { KOLEJ, UTM_LOCATIONS } from '../lib/util.js'
 import StorageNote from '../lib/StorageNote.jsx'
+import { writeGuide } from './guideState.js'
 import { hasErrors, minutesError, nameError, passwordError, phoneError } from '../lib/validate.js'
 
 export function VendorProfile() {
   const { vendor, refresh } = useAuth()
+  const { query } = useRouter()
+  const focus = query.get('focus')
+  useEffect(() => {
+    const el = focus && document.getElementById(focus + '-settings')
+    if (el) setTimeout(() => el.scrollIntoView({ block: 'center', behavior: 'smooth' }), 150)
+  }, [focus])
   const toast = useToast()
   const [f, setF] = useState({ name: vendor.name, description: vendor.description, location: vendor.location, phone: vendor.phone, whatsapp: vendor.whatsapp, offers_delivery: Boolean(vendor.offers_delivery), prep_minutes: String(vendor.prep_minutes ?? 20) })
   const [zones, setZones] = useState(() => Object.fromEntries((vendor.delivery_zones || []).map((z) => [z.name, { fee: String(z.fee), minutes: String(z.minutes) }])))
@@ -30,7 +37,7 @@ export function VendorProfile() {
         delivery_zones: KOLEJ.filter((k) => zones[k]).map((k) => ({ name: k, fee: Math.max(0, Number(zones[k].fee) || 0), minutes: Math.min(60, Math.max(1, Math.round(Number(zones[k].minutes) || 10))) })),
       }
       if (file) patch.logo_url = await api.uploadImage(file, 'logo')
-      await api.updateVendor(patch); await refresh(); toast('Business profile saved')
+      await api.updateVendor(patch); if (focus === 'eta') writeGuide(vendor.id, { eta: true }); await refresh(); toast('Business profile saved')
     } catch (x) { setErr(x.message) } finally { setBusy(false) }
   }
   return (
@@ -45,8 +52,8 @@ export function VendorProfile() {
           <Field label="WhatsApp number" error={tried && ve.whatsapp}><input className="input" type="tel" value={f.whatsapp} onChange={set('whatsapp')} /></Field>
         </div>
         <Field label="Description"><textarea className="input" value={f.description} onChange={set('description')} /></Field>
-        <div className="row between" style={{ flexWrap: 'nowrap' }}><div><b>Offer delivery</b><p className="muted small">Students can choose delivery to their kolej at checkout.</p></div><Switch checked={f.offers_delivery} onChange={(v) => setF({ ...f, offers_delivery: v })} label="Offer delivery" /></div>
-        <Field label="Usual preparing time (minutes)" hint="Students see an estimate based on this, like on a delivery app." error={tried && ve.prep}><input className="input" type="number" min="5" max="180" value={f.prep_minutes} onChange={set('prep_minutes')} /></Field>
+        <div id="delivery-settings" className="row between" style={{ flexWrap: 'nowrap' }}><div><b>Offer delivery</b><p className="muted small">Students can choose delivery to their kolej at checkout.</p></div><Switch checked={f.offers_delivery} onChange={(v) => setF({ ...f, offers_delivery: v })} label="Offer delivery" /></div>
+        <Field id="eta-settings" label="Usual preparing time (minutes)" hint="Students see an estimate based on this, like on a delivery app." error={tried && ve.prep}><input className="input" type="number" min="5" max="180" value={f.prep_minutes} onChange={set('prep_minutes')} /></Field>
         {f.offers_delivery && (
           <div className="zones">
             <p className="eyebrow">Delivery fee by kolej</p>

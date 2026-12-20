@@ -15,7 +15,7 @@ function CustomerSite({ path }) {
   const { user, profile, loading } = useAuth()
   if (loading) return <FullPageLoading />
   if (path === '/start' || (path === '/' && !user)) return <RoleChooser />
-  if (path === '/' && profile?.role === 'vendor') return <Redirect to="/business" />
+  if (path === '/' && profile?.role === 'vendor' && !profile.is_customer) return <Redirect to="/business" />
   if (path === '/login') return <LoginPage role="customer" />
   if (path === '/signup') return <CustomerSignup />
   const shop = matchPath('/shop/:id', path)

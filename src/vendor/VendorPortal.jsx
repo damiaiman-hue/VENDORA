@@ -5,6 +5,7 @@ import { Avatar, Icon, ToastProvider } from '../lib/ui.jsx'
 import { owes, stockState } from '../lib/util.js'
 import { Brand, FullPageLoading, LoginPage, VendorRegister } from '../auth/AuthPages.jsx'
 import { useVendorData, VendorDataProvider } from './data.jsx'
+import { GuideReturnPrompt } from './SetupGuide.jsx'
 import VendorOverview from './Overview.jsx'
 import VendorOrders from './Orders.jsx'
 import VendorPayments from './Payments.jsx'
@@ -53,6 +54,7 @@ function Shell({ path }) {
         <div className="vmain">
           {error && <div className="note note-err" style={{ marginBottom: 16 }}><Icon name="alert" />Could not refresh your data: {error}</div>}
           <Page />
+          <GuideReturnPrompt />
           <nav className="pagenav" aria-label="All sections">
             <p className="eyebrow">Go to</p>
             {NAV.map(([to, label], i) => (

@@ -57,6 +57,7 @@ function OrderModal({ id, onClose }) {
   const [pay, setPay] = useState(false)
   const [busy, setBusy] = useState(false)
   const [askCancel, setAskCancel] = useState(false)
+  const [askPaid, setAskPaid] = useState(false)
   const o = orders.find((x) => x.id === id)
   if (!o) return null
   const first = o.customer_name.split(' ')[0]
@@ -75,6 +76,13 @@ function OrderModal({ id, onClose }) {
     try { await api.setOrderStatus(o.id, s); toast(`${orderNo(o)} is now ${s}`); await reload() } catch (e) { toast(e.message, 'err') } finally { setBusy(false) }
   }
   const next = nextLabel(o)
+  // Before an order is marked ready, make sure the vendor has checked the money.
+  function advance() { if (next[0] === 'Ready for Pickup' && owes(o)) setAskPaid(true); else status(next[0]) }
+  async function verifyThenAdvance() {
+    setBusy(true)
+    try { await api.confirmPayment(o.id, o.payment_method, o.payment_ref || ''); await api.setOrderStatus(o.id, next[0]); toast(`Payment verified. ${orderNo(o)} is now ${next[0]}`); setAskPaid(false); await reload() }
+    catch (e) { toast(e.message, 'err') } finally { setBusy(false) }
+  }
   return (
     <Modal wide title={`Order ${orderNo(o)}`} onClose={onClose}>
       <div className="row" style={{ gap: 6 }}><span className="collect sm" title="Collection number"><small>Collection no.</small><b>{o.collection_code}</b></span><Pill tone="orange">{dlv ? 'Delivery' : 'Pickup'}</Pill><StatusPill status={o.status} delivery={dlv} /><PayPill order={o} /></div>
@@ -102,11 +110,20 @@ function OrderModal({ id, onClose }) {
         {o.note && <div><p className="eyebrow">Note</p><b>{o.note}</b></div>}
       </div>
       <div className="row" style={{ gap: 8 }}>
-        {next && <button className="btn btn-primary" disabled={busy} onClick={() => status(next[0])}>{next[1]}<Icon name="arrow" size={16} /></button>}
+        {next && <button className="btn btn-primary" disabled={busy} onClick={advance}>{next[1]}<Icon name="arrow" size={16} /></button>}
         {owes(o) && <button className="btn" onClick={() => setPay(true)}><Icon name="check" size={16} />{o.payment_claimed ? 'Review receipt' : 'Verify payment'}</button>}
-        <select className="input" style={{ width: 'auto', maxWidth: '100%' }} aria-label="Change status" value={o.status} disabled={busy} onChange={(e) => (e.target.value === 'Cancelled' ? setAskCancel(true) : status(e.target.value))}>{STATUSES.map((st) => <option key={st}>{st}</option>)}</select>
+        {!['Completed', 'Cancelled'].includes(o.status) && <button className="btn btn-danger" disabled={busy} onClick={() => setAskCancel(true)}>Cancel order</button>}
       </div>
       {pay && <ConfirmPaymentModal order={o} onClose={() => setPay(false)} onDone={reload} />}
+      {askPaid && (
+        <Modal title="Verify if payment has gone through" onClose={() => setAskPaid(false)} footer={<>
+          <button className="btn" disabled={busy} onClick={() => setAskPaid(false)}>Not yet</button>
+          <button className="btn" disabled={busy} onClick={() => { setAskPaid(false); status(next[0]) }}>Mark ready anyway</button>
+          <button className="btn btn-primary" disabled={busy} onClick={verifyThenAdvance}><Icon name="check" size={16} />Yes, payment received</button></>}>
+          <p>Before you mark {orderNo(o)} as ready, check that {money(o.total)} has arrived{o.payment_method === 'Cash on pickup' ? ', or that you will collect the cash when they pick it up' : ` in your ${o.payment_method} app or bank account`}.</p>
+          {o.payment_proof ? <div><p className="eyebrow">Receipt from {first}</p><ProofImage path={o.payment_proof} /></div> : o.payment_method !== 'Cash on pickup' && <div className="note"><Icon name="alert" />No receipt photo has been sent for this order yet.</div>}
+        </Modal>
+      )}
       {askCancel && (
         <ConfirmDialog title="Cancel this order?" danger confirmLabel="Yes, cancel order" cancelLabel="Keep order" busy={busy} onCancel={() => setAskCancel(false)}
           onConfirm={async () => { await status('Cancelled'); setAskCancel(false) }}>

@@ -43,8 +43,15 @@ export function LoginPage({ role }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [tried, setTried] = useState(false)
+  const [offer, setOffer] = useState(false)
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
   const ve = tried ? { email: emailError(f.email), password: f.password ? '' : 'Enter your password.' } : {}
+  async function becomeCustomer() {
+    setBusy(true); setErr('')
+    try { await api.enableCustomerAccess(); await refresh(); navigate(query.get('next') || '/explore') }
+    catch (x) { setErr(x.message || 'Could not switch this on') } finally { setBusy(false) }
+  }
+  async function declineOffer() { await api.signOut(); await refresh(); setOffer(false); setF({ email: '', password: '' }) }
 
   async function submit(e) {
     e.preventDefault()
@@ -54,9 +61,12 @@ export function LoginPage({ role }) {
     try {
       await api.signIn(f.email.trim(), f.password)
       const s = await api.getSession()
-      if (s.profile?.role !== role) {
+      if (!vendor && s.profile?.role === 'vendor' && !s.profile.is_customer) {
+        setOffer(true); return   // a business owner: ask before letting this login order food too
+      }
+      if (vendor && s.profile?.role !== 'vendor') {
         await api.signOut(); await refresh()
-        throw new Error(vendor ? 'This is a student account. Use the student login instead.' : 'This is a business account. Use the business login instead.')
+        throw new Error('This is a customer account. Use the customer login instead.')
       }
       await refresh()
       navigate(query.get('next') || (vendor ? '/business' : '/explore'))
@@ -69,7 +79,16 @@ export function LoginPage({ role }) {
     <AuthFrame brandTo={vendor ? '/business/login' : '/'}
       heading={vendor ? 'Run your stall from one calm place.' : 'Hungry? Order ahead and skip the queue.'}
       blurb={vendor ? 'Manage orders, payments, stock and your menu in one dashboard.' : 'Pick a UTM stall, choose a pickup time and track your order.'}>
-      <div><h2>{vendor ? 'Business login' : 'Student login'}</h2><p className="muted" style={{ marginTop: 6 }}>Welcome back. Enter your email and password.</p></div>
+      <div><h2>{vendor ? 'Business login' : 'Customer login'}</h2><p className="muted" style={{ marginTop: 6 }}>Welcome back. Enter your email and password.</p></div>
+      {offer ? (
+        <div className="stack">
+          <div className="note"><Icon name="alert" /><span>This login belongs to a <b>business account</b>. Do you also want to use it to order food as a customer? Your business stays as it is, and you can open either side with the same email and password.</span></div>
+          {err && <div className="note note-err" role="alert"><Icon name="alert" />{err}</div>}
+          <button className="btn btn-primary btn-block" disabled={busy} onClick={becomeCustomer}>{busy ? 'Setting up…' : 'Yes, let me order as a customer'}</button>
+          <button className="btn btn-block" disabled={busy} onClick={declineOffer}>No, log out</button>
+          <p className="muted small">Just want your business dashboard? <Link to="/business">Open it</Link>.</p>
+        </div>
+      ) : (<>
       <DemoHint role={role} fill={(a) => setF({ email: a.email, password: a.password })} />
       <form className="form" onSubmit={submit} noValidate>
         <Field label="Email" error={ve.email}><input className="input" type="email" autoComplete="username" value={f.email} onChange={set('email')} /></Field>
@@ -80,7 +99,9 @@ export function LoginPage({ role }) {
       <p className="muted">
         {vendor ? <>New here? <Link to="/business/register">Register your business</Link></> : <>No account yet? <Link to="/signup">Sign up</Link></>}
       </p>
-      <p className="muted small">{vendor ? 'Not a business owner? ' : 'Not a student? '}<Link to="/start">Switch role</Link></p>
+      {!vendor && <p className="muted small">Run a stall? Log in here with your business email to order food too.</p>}
+      <p className="muted small">{vendor ? 'Not a business owner? ' : 'Not a customer? '}<Link to="/start">Switch role</Link></p>
+      </>)}
     </AuthFrame>
   )
 }
@@ -110,7 +131,7 @@ export function CustomerSignup() {
   }
 
   return (
-    <AuthFrame heading="Order from UTM stalls in a few taps." blurb="Create a student account to place orders and track them.">
+    <AuthFrame heading="Order from UTM stalls in a few taps." blurb="Create a customer account to place orders and track them.">
       {done ? (
         <div className="stack">
           <h2>Check your email</h2>
@@ -119,7 +140,7 @@ export function CustomerSignup() {
         </div>
       ) : (
         <>
-          <div><h2>Create a student account</h2><p className="muted" style={{ marginTop: 6 }}>Vendors use your WhatsApp number to message you about your order.</p></div>
+          <div><h2>Create a customer account</h2><p className="muted" style={{ marginTop: 6 }}>Vendors use your WhatsApp number to message you about your order.</p></div>
           <DemoHint role="customer" fill={() => navigate('/login')} />
           <form className="form" onSubmit={submit} noValidate>
             <Field label="Full name" error={tried && ve.fullName}><input className="input" value={f.fullName} onChange={set('fullName')} /></Field>
@@ -132,7 +153,8 @@ export function CustomerSignup() {
             <button className="btn btn-primary btn-block" disabled={busy}>{busy ? 'Creating account…' : 'Create account'}</button>
           </form>
           <p className="muted">Already registered? <Link to="/login">Log in</Link></p>
-          <p className="muted small">Not a student? <Link to="/start">Switch role</Link></p>
+          <p className="muted small">Already run a business here? Log in with that email on the customer login to order food with it. <Link to="/login">Customer login</Link></p>
+          <p className="muted small">Not a customer? <Link to="/start">Switch role</Link></p>
         </>
       )}
     </AuthFrame>
@@ -214,7 +236,7 @@ export function RoleChooser() {
         <div className="choose-cards">
           <Link to="/login" className="rcard">
             <span className="big">01</span>
-            <h2>I'm a student</h2>
+            <h2>I'm a customer</h2>
             <p>Browse UTM stalls, order for pickup or delivery, and track your food.</p>
             <span className="go">Log in or sign up <Icon name="arrow" /></span>
           </Link>

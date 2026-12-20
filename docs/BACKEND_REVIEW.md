@@ -30,3 +30,10 @@ Estimated prep times with optional "pick a pickup time", unique collection numbe
 
 ## "permission denied for table profiles"
 New Supabase projects do not grant the browser roles access to new tables automatically. `schema.sql` now ends with explicit GRANT statements (Row Level Security still limits every row). The local tests now run without any automatic grants, so they catch this. If you set up your database before this fix, run the final "Table permissions" block of `schema.sql` in the SQL editor once.
+
+## Customers, business owners and receipts (latest round)
+- The first page says "I'm a customer". A business owner can use the same login to order food: on the customer login they are asked once, or they can switch it on from their Overview. The business account and dashboard stay as they are. Customers still cannot open the business dashboard. In the database this is `profiles.is_customer`, `can_order()` and `enable_customer_access()`; nobody can change their own `role` or `is_customer` directly.
+- A photo of the payment receipt is required to submit a payment (`claim_payment` refuses without one). The business sees it on the order and in Payments.
+- Before an order is marked ready, the business is asked to verify that the payment has gone through. The free status dropdown in the order window was removed; use the main button, or Cancel order.
+- Setup guide: payment QR step can add Touch 'n Go and bank details, delivery yes/no, time estimates, and "go back to the guide?" after each finished step. Which steps were skipped (pickup only) is remembered in that browser only.
+- Upgrade: run the whole `supabase/schema.sql` again in the SQL editor (safe to repeat).

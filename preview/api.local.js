@@ -95,7 +95,7 @@ async function seed() {
   const addUser = async (email, pw, role, full_name, phone) => {
     const id = uuid(), salt = uuid()
     d.users.push({ id, email, salt, hash: await hashPw(pw, salt) })
-    d.profiles.push({ id, role, full_name, phone, whatsapp: phone, created_at: new Date().toISOString() })
+    d.profiles.push({ id, role, is_customer: role === 'customer', full_name, phone, whatsapp: phone, created_at: new Date().toISOString() })
     return id
   }
   const demoStudent = await addUser('student@demo.my', 'demo1234', 'customer', 'Aina Sofea', '0175550999')
@@ -203,6 +203,7 @@ function lowStockCheck(item, before) {
 const SEED_COST = {rice: 3.2, chicken: 2.8, egg: 0.45, sambal: 14, santan: 8, bilis: 22, sotong: 32, mee: 4.5, tea: 0.9, sirap: 9, puff: 0.8, water: 0.6, chop: 5.5, patty: 3.8, bun: 0.8, fries: 7, pasta: 6, cheese: 0.6, pepper: 18, bolo: 16, slaw: 9, lemon: 0.9}
 function migrate() {
   let changed = false
+  db.profiles.forEach((p) => { if (p.is_customer === undefined) { p.is_customer = p.role === 'customer'; changed = true } })
   // older saved demo data has no ingredient costs: add the demo ones once
   db.inventory.forEach((i) => { if (i.unit_cost === undefined) { i.unit_cost = null; changed = true } })
   if (!db.costSeeded) { const names = {}; for (const sp of VENDOR_SPECS) sp.inv.forEach(([k, n]) => { names[n] = SEED_COST[k] }); db.inventory.forEach((i) => { if (i.unit_cost == null && names[i.name] != null) i.unit_cost = names[i.name] }); db.costSeeded = true; changed = true }
@@ -258,10 +259,10 @@ async function createAccount(email, password, role, full_name, phone, whatsapp) 
   await ready
   email = email.trim().toLowerCase()
   if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) throw new Error('Use at least 8 characters with a letter and a number.')
-  if (db.users.find((u) => u.email === email)) throw new Error('That email is already registered. Try logging in.')
+  if (db.users.find((u) => u.email === email)) throw new Error('That email is already registered. Log in instead. Business owners can choose to order food with the same login.')
   const id = uuid(), salt = uuid()
   db.users.push({ id, email, salt, hash: await hashPw(password, salt) })
-  db.profiles.push({ id, role, full_name, phone, whatsapp, created_at: new Date().toISOString() })
+  db.profiles.push({ id, role, is_customer: role === 'customer', full_name, phone, whatsapp, created_at: new Date().toISOString() })
   return id
 }
 export async function signUpVendor(f) {
@@ -364,6 +365,10 @@ export async function confirmPayment(id, method, ref) {
   markPaid(o, new Date().toISOString(), method, ref && ref.trim())
   notify(o.customer_id, 'payment_confirmed', 'Payment confirmed', orderLabel(o) + ' is marked paid.', '/orders'); persist()
 }
+export async function enableCustomerAccess() {
+  await ready; const p = myProfile(); if (!p) throw new Error('Please log in first')
+  p.is_customer = true; persist()
+}
 export async function rejectPayment(id, reason) {
   const o = await ownOrder(id)
   if (o.status === 'Cancelled') throw new Error('This order was cancelled')
@@ -385,7 +390,7 @@ export async function placeOrder({ vendorId, items, method, note, fulfilment = '
   await ready
   const p = myProfile()
   if (!p) throw new Error('Please log in first')
-  if (p.role !== 'customer') throw new Error('Only student accounts can place orders')
+  if (p.role !== 'customer' && !p.is_customer) throw new Error('Only customer accounts can place orders')
   const v = db.vendors.find((x) => x.id === vendorId)
   if (!v) throw new Error('That business was not found')
   if (!v.is_open) throw new Error(`${v.name} is not taking orders right now`)
@@ -427,6 +432,7 @@ export async function listMyOrders() {
 export async function proofUrl(path) { return path }
 export async function claimPayment(id, ref, proofFile) {
   await ready
+  if (!proofFile) throw new Error('Add a photo of your receipt first')
   const o = db.orders.find((x) => x.id === id && x.customer_id === session && ['unpaid', 'rejected'].includes(x.payment_status) && x.status !== 'Cancelled')
   if (!o) throw new Error('Order not found')
   const was = o.payment_claimed
@@ -454,7 +460,7 @@ export async function markNotificationsRead(ids) {
 }
 
 /* ---------- student favourites ---------- */
-const studentCtx = async () => { await ready; const p = myProfile(); if (!p || p.role !== 'customer') throw new Error('Log in with a student account to use favourites'); return session }
+const studentCtx = async () => { await ready; const p = myProfile(); if (!p || (p.role !== 'customer' && !p.is_customer)) throw new Error('Log in with a customer account to use favourites'); return session }
 export async function listFavourites() {
   const me = await studentCtx()
   return { vendors: db.favV.filter((f) => f.customer_id === me).map((f) => f.vendor_id), items: db.favI.filter((f) => f.customer_id === me).map((f) => f.menu_item_id) }

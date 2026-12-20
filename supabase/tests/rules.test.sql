@@ -49,7 +49,7 @@ begin
   perform t.eq('new-order text has the code', (select body like '%'||c.collection_code||'%' from notifications where kind='new_order'), true);
 
   -- accounts stay separate: a business account cannot order, and cannot read the student's data
-  perform t.fails($q$select public.place_order((select va from ctx), '[]'::jsonb, 'Cash on pickup')$q$, 'a0000000-0000-0000-0000-00000000000a', 'Only student accounts');
+  perform t.fails($q$select public.place_order((select va from ctx), '[]'::jsonb, 'Cash on pickup')$q$, 'a0000000-0000-0000-0000-00000000000a', 'Only customer accounts');
   perform t.fails($q$select public.place_order((select va from ctx), '[{"menu_item_id":"00000000-0000-0000-0000-000000000000","quantity":1}]'::jsonb, 'Cash on pickup')$q$, '51000000-0000-0000-0000-000000000001', 'no longer on the menu');
   perform t.fails($q$update profiles set role = 'vendor' where id = '51000000-0000-0000-0000-000000000001'$q$, s1, 'row-level security');
   perform t.as_user(s1); update orders set total = 0.01, payment_status = 'paid'; get diagnostics n = row_count; execute 'reset role';
@@ -164,7 +164,7 @@ declare o3 uuid; s1 uuid := '51000000-0000-0000-0000-000000000001';
 begin
   perform t.as_user(s1);
   o3 := public.place_order((select va from ctx), jsonb_build_array(jsonb_build_object('menu_item_id',(select mi from ctx),'quantity',1)), 'DuitNow QR');
-  perform public.claim_payment(o3, 'WRONG', null); execute 'reset role';
+  perform public.claim_payment(o3, 'WRONG', '51000000-0000-0000-0000-000000000001/w.jpg'); execute 'reset role';
   perform t.fails(format($q$select public.reject_payment(%L, 'x')$q$, o3), s1, null);
   perform t.fails(format($q$select public.reject_payment(%L, 'x')$q$, o3), 'b0000000-0000-0000-0000-00000000000b', 'not found');
   perform t.as_user('a0000000-0000-0000-0000-00000000000a'); perform public.reject_payment(o3, 'The amount is wrong'); execute 'reset role';
@@ -172,12 +172,30 @@ begin
   perform t.eq('reject reason saved', (select payment_reject_reason from orders where id=o3), 'The amount is wrong');
   perform t.eq('student told: rejected', (select count(*) from notifications where user_id=s1 and kind='payment_rejected'), 1::bigint);
   perform t.fails(format($q$select public.reject_payment(%L, 'x')$q$, o3), 'a0000000-0000-0000-0000-00000000000a', 'no submitted receipt');
-  perform t.as_user(s1); perform public.claim_payment(o3, 'RIGHT', null); execute 'reset role';
+  perform t.as_user(s1); perform public.claim_payment(o3, 'RIGHT', '51000000-0000-0000-0000-000000000001/r.jpg'); execute 'reset role';
   perform t.eq('resubmit goes back to review', (select payment_claimed from orders where id=o3), true);
   perform t.eq('resubmit clears reason', (select payment_reject_reason from orders where id=o3), null);
   perform t.as_user('a0000000-0000-0000-0000-00000000000a'); perform public.confirm_payment(o3, 'DuitNow QR', 'OK'); execute 'reset role';
   perform t.eq('verified after resubmit', (select payment_status from orders where id=o3), 'paid');
   update inventory_items set unit_cost = 2.5 where name='Chicken';
   perform t.eq('unit cost stored', (select unit_cost from inventory_items where name='Chicken'), 2.5::numeric);
+end $$;
+
+-- ---- receipt photo is required; a business owner can opt in to order as a customer ----
+do $$
+declare s1 uuid := '51000000-0000-0000-0000-000000000001'; o4 uuid; vb uuid := 'b0000000-0000-0000-0000-00000000000b';
+begin
+  perform t.as_user(s1);
+  o4 := public.place_order((select va from ctx), jsonb_build_array(jsonb_build_object('menu_item_id',(select mi from ctx),'quantity',1)), 'DuitNow QR'); execute 'reset role';
+  perform t.fails(format($q$select public.claim_payment(%L, 'X', null)$q$, o4), s1, 'photo of your receipt');
+  perform t.fails($q$update profiles set is_customer = true where id = 'b0000000-0000-0000-0000-00000000000b'$q$, vb, 'row-level security');
+  perform t.fails($q$select public.place_order((select va from ctx), '[]'::jsonb, 'Cash on pickup')$q$, vb, 'Only customer accounts');
+  perform t.as_user(vb); perform public.enable_customer_access(); execute 'reset role';
+  perform t.eq('owner opted in', (select is_customer from profiles where id=vb), true);
+  perform t.eq('role still vendor', (select role from profiles where id=vb), 'vendor');
+  perform t.as_user(vb);
+  perform public.place_order((select va from ctx), jsonb_build_array(jsonb_build_object('menu_item_id',(select mi from ctx),'quantity',1)), 'Cash on pickup'); execute 'reset role';
+  perform t.eq('owner ordered as customer', (select count(*) from orders where customer_id=vb), 1::bigint);
+  perform t.fails($q$select public.set_order_status((select id from orders where customer_id='b0000000-0000-0000-0000-00000000000b' limit 1), 'Confirmed')$q$, vb, 'not found');
 end $$;
 select 'ALL DATABASE RULE TESTS PASSED' as result;

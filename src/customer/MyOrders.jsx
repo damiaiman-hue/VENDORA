@@ -66,16 +66,16 @@ function OrderCard({ o, reload }) {
       )}
       {paying && (
         <Modal title="Tell the stall you have paid" onClose={() => setPaying(false)}
-          footer={<><button className="btn" onClick={() => setPaying(false)}>Back</button><button className="btn btn-primary" disabled={busy} onClick={() => run(() => api.claimPayment(o.id, ref, proof), 'Sent. The stall will confirm your payment.')}>Send to stall</button></>}>
+          footer={<><button className="btn" onClick={() => setPaying(false)}>Back</button><button className="btn btn-primary" disabled={busy} onClick={() => { if (!proof) { setProofErr('Add a photo of your receipt first. The stall needs it to confirm your payment.'); return } run(() => api.claimPayment(o.id, ref, proof), 'Sent. The stall will verify your payment.') }}>Send to stall</button></>}>
           <p>Pay {money(o.total)} to {o.vendors?.name} using {o.payment_method}. This does not mark the order as paid. The stall does that after checking the money arrived.</p>
           <PayInfo vendor={o.vendors} method={o.payment_method} delivery={isDelivery(o)} />
           <div className="field">
-            <span className="field-l">Photo of your receipt (optional)</span>
+            <span className="field-l">Photo of your receipt (required)</span>
             <label className="btn btn-sm" style={{ alignSelf: 'flex-start', cursor: 'pointer' }}><Icon name="up" size={16} />{proof ? 'Change photo' : 'Upload receipt'}
               <input type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; const bad = imageError(f); setProofErr(bad); if (bad) { setProof(null); setProofPrev(null); return } const small = await shrinkImage(f, 1200); setProof(small); setProofPrev(URL.createObjectURL(small)) }} /></label>
             {proofErr && <span className="field-e" role="alert"><Icon name="alert" size={14} />{proofErr}</span>}
             {proofPrev && <img className="proof-prev" src={proofPrev} alt="Your receipt" />}
-            <p className="field-h">A screenshot of the transfer helps the stall confirm faster.</p>
+            <p className="field-h">The stall checks this photo against their bank or e-wallet before confirming.</p>
           </div>
           <label className="field"><span className="field-l">Reference number (optional)</span><input className="input" value={ref} onChange={(e) => setRef(e.target.value)} /></label>
         </Modal>

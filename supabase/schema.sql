@@ -7,6 +7,7 @@ create extension if not exists pgcrypto;
 create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   role text not null check (role in ('vendor','customer')),
+  is_customer boolean not null default false,   -- true for customers; a business owner can switch it on to order food too
   full_name text not null default '',
   phone text not null default '',
   whatsapp text not null default '',
@@ -172,6 +173,28 @@ language sql stable security definer set search_path = public as $$
   select role from public.profiles where id = auth.uid()
 $$;
 
+alter table public.profiles add column if not exists is_customer boolean not null default false;
+update public.profiles set is_customer = true where role = 'customer' and not is_customer;
+
+create or replace function public.my_is_customer() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select is_customer from public.profiles where id = auth.uid()), false)
+$$;
+-- A customer account, or a business owner who chose to order food as well.
+create or replace function public.can_order() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select role = 'customer' or is_customer from public.profiles where id = auth.uid()), false)
+$$;
+-- A business owner can switch on ordering for their own login. Nobody can do the reverse or change their role.
+create or replace function public.enable_customer_access() returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'Please log in first'; end if;
+  update public.profiles set is_customer = true where id = auth.uid();
+end $$;
+revoke all on function public.enable_customer_access() from public, anon;
+grant execute on function public.enable_customer_access() to authenticated;
+
 -- Creates the profile (and the business, for vendors) as soon as a user signs up.
 -- The sign-up form sends these details as user metadata, so this also works when email confirmation is on.
 create or replace function public.handle_new_user() returns trigger
@@ -181,8 +204,8 @@ declare
   r text := coalesce(m->>'role', 'customer');
 begin
   if r not in ('vendor','customer') then r := 'customer'; end if;
-  insert into public.profiles (id, role, full_name, phone, whatsapp)
-  values (new.id, r, coalesce(m->>'full_name',''), coalesce(m->>'phone',''), coalesce(m->>'whatsapp',''));
+  insert into public.profiles (id, role, is_customer, full_name, phone, whatsapp)
+  values (new.id, r, r = 'customer', coalesce(m->>'full_name',''), coalesce(m->>'phone',''), coalesce(m->>'whatsapp',''));
   if r = 'vendor' then
     insert into public.vendors (owner_id, name, description, location, phone, whatsapp)
     values (new.id, coalesce(nullif(m->>'business_name',''), 'My food business'),
@@ -223,7 +246,7 @@ drop policy if exists "profiles read own" on public.profiles;
 create policy "profiles read own" on public.profiles for select to authenticated using (id = auth.uid());
 drop policy if exists "profiles update own" on public.profiles;
 create policy "profiles update own" on public.profiles for update to authenticated
-  using (id = auth.uid()) with check (id = auth.uid() and role = public.my_role());
+  using (id = auth.uid()) with check (id = auth.uid() and role = public.my_role() and is_customer = public.my_is_customer());
 
 -- vendors: everyone can browse; only the owner can change
 drop policy if exists "vendors public read" on public.vendors;
@@ -280,7 +303,7 @@ declare
 begin
   if uid is null then raise exception 'Please log in first'; end if;
   select * into prof from public.profiles where id = uid;
-  if prof.role is distinct from 'customer' then raise exception 'Only student accounts can place orders'; end if;
+  if prof.role is distinct from 'customer' and not coalesce(prof.is_customer, false) then raise exception 'Only customer accounts can place orders'; end if;
   select * into v from public.vendors where id = p_vendor;
   if not found then raise exception 'That business was not found'; end if;
   if not v.is_open then raise exception '% is not taking orders right now', v.name; end if;
@@ -387,6 +410,7 @@ drop function if exists public.claim_payment(uuid, text);
 create or replace function public.claim_payment(p_order uuid, p_ref text default null, p_proof text default null) returns void
 language plpgsql security definer set search_path = public as $$
 begin
+  if p_proof is null or length(trim(p_proof)) = 0 then raise exception 'Add a photo of your receipt first'; end if;
   update public.orders set payment_status = 'unpaid', payment_claimed = true, payment_reject_reason = null,
     payment_ref = coalesce(nullif(trim(p_ref),''), payment_ref), payment_proof = coalesce(p_proof, payment_proof)
   where id = p_order and customer_id = auth.uid() and payment_status in ('unpaid','rejected') and status <> 'Cancelled';
@@ -472,10 +496,10 @@ alter table public.favourite_vendors enable row level security;
 alter table public.favourite_items enable row level security;
 drop policy if exists "fav vendors own" on public.favourite_vendors;
 create policy "fav vendors own" on public.favourite_vendors for all to authenticated
-  using (customer_id = auth.uid()) with check (customer_id = auth.uid() and public.my_role() = 'customer');
+  using (customer_id = auth.uid()) with check (customer_id = auth.uid() and public.can_order());
 drop policy if exists "fav items own" on public.favourite_items;
 create policy "fav items own" on public.favourite_items for all to authenticated
-  using (customer_id = auth.uid()) with check (customer_id = auth.uid() and public.my_role() = 'customer');
+  using (customer_id = auth.uid()) with check (customer_id = auth.uid() and public.can_order());
 
 -- ============ NOTIFICATIONS ============
 -- Written only by the database (functions and triggers below). Users can read their own and mark them read.
