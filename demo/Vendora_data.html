@@ -1,0 +1,93 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vendora data workbench</title><style>body{margin:0;background:#FFF8EE;color:#3A2317;font-family:"DM Sans",system-ui,sans-serif;padding:24px 16px}main{max-width:980px;margin:0 auto}</style></head><body><main><p><b>Vendora data workbench</b> · for the project team, separate from the website</p><div id="bar"></div><div id="view"></div></main><script>
+/* Vendora add-on: stall comparison, CSV cleaning, privacy notice. Reads the preview-mode data in this browser. */
+(function(){
+var KEY='vendora.preview.v5', IMP='vendora.imports';
+function db(){try{return JSON.parse(localStorage.getItem(KEY))||null}catch(e){return null}}
+function imports(){try{return JSON.parse(localStorage.getItem(IMP))||[]}catch(e){return []}}
+function el(t,a,kids){var e=document.createElement(t);for(var k in a||{}){if(k==='text')e.textContent=a[k];else if(k==='on')e.onclick=a[k];else e.setAttribute(k,a[k])}(kids||[]).forEach(function(c){e.appendChild(c)});return e}
+function table(head,rows,cls){return el('div',{class:'vx-scroll'},[el('table',{class:'vx-t'},[el('tr',{},head.map(function(h){return el('th',{text:h})}))].concat(rows.map(function(r,i){return el('tr',{class:cls?cls[i]||'':''},r.map(function(c){return el('td',{text:String(c)})}))})))])}
+var style=el('style',{text:
+'.vx-over{position:fixed;inset:0;z-index:9999;background:#FFF8EE;color:#3A2317;overflow:auto;padding:28px 16px;font-family:"DM Sans",system-ui,sans-serif}'+
+'.vx-box{max-width:980px;margin:0 auto}.vx-box h1{font-family:Fraunces,Georgia,serif;margin:0 0 6px}.vx-box h2{font-size:17px;margin:22px 0 8px}'+
+'.vx-btn{background:#C01C18;color:#fff;border:0;border-radius:8px;padding:10px 16px;font:inherit;cursor:pointer;margin:0 8px 8px 0}.vx-close{float:right;background:#3A2317}'+
+'.vx-scroll{overflow-x:auto}.vx-t{width:100%;border-collapse:collapse;background:#fff;font-size:14px}.vx-t th{background:#C01C18;color:#fff;text-align:left}.vx-t th,.vx-t td{padding:8px 10px;border:1px solid #E8C79A}'+
+'.vx-t tr.bad td{background:#fde2e1}.vx-bar{display:flex;align-items:center;gap:10px;margin:6px 0}.vx-bar b{width:150px}.vx-bar i{display:block;height:22px;background:#C01C18;border-radius:4px}'+
+'.vx-link{background:none;border:0;font:inherit;color:inherit;cursor:pointer;text-align:left;padding:10px 12px}'+
+'.vx-note{display:block;margin:14px auto;max-width:760px;padding:12px 16px;border:1px solid #E8C79A;border-radius:10px;background:#FFF8EE;color:#3A2317;font-size:13px}'});
+function open(title,nodes){var m=document.getElementById('view');m.textContent='';m.appendChild(el('h1',{text:title}));nodes.forEach(function(n){m.appendChild(n)})}
+function sid(i){return 'S'+String(i+1).padStart(2,'0')}
+
+function comparison(){
+  var d=db();if(!d)return open('Stall comparison',[el('p',{text:'No data yet. Open Vendora.html once in this same browser, then reload this page.'})]);
+  var today=new Date().toDateString(), week=Date.now()-7*864e5, imp=imports();
+  var vs=d.vendors.map(function(v,i){
+    var o=d.orders.filter(function(x){return x.vendor_id===v.id&&x.status!=='Cancelled'});
+    var sum=function(a){return a.reduce(function(t,x){return t+Number(x.total||0)},0)};
+    return {id:sid(i),name:v.name,today:sum(o.filter(function(x){return new Date(x.created_at).toDateString()===today})),
+      week:sum(o.filter(function(x){return new Date(x.created_at)>=week})),
+      unpaid:o.filter(function(x){return x.payment_status!=='paid'}).length,
+      low:d.inventory.filter(function(x){return x.vendor_id===v.id&&Number(x.quantity)<=Number(x.reorder_level)}).length,
+      csv:sum(imp.filter(function(x){return x.stall===sid(i)}).map(function(x){return {total:x.qty*x.price}}))}});
+  var max=Math.max.apply(null,vs.map(function(v){return v.week}).concat(1));
+  open('Stall comparison',[el('p',{text:'Totals only. No customer names or phone numbers are shown.'}),
+    el('h2',{text:'Sales in the last 7 days'})].concat(vs.map(function(v){var b=el('i');b.style.width=(v.week/max*60)+'%';return el('div',{class:'vx-bar'},[el('b',{text:v.id+' '+v.name}),b,el('span',{text:'RM '+v.week.toFixed(2)})])}),
+    [el('h2',{text:'Side by side'}),table(['Stall','Name','Sales today (RM)','Unpaid orders','Low-stock items','Uploaded CSV sales (RM)'],vs.map(function(v){return [v.id,v.name,v.today.toFixed(2),v.unpaid,v.low,v.csv.toFixed(2)]}))]));
+}
+
+var COLS=['stall_id','order_id','order_time','item_name','quantity','unit_price_rm','payment_status'];
+var SAMPLE=COLS.join(',')+'\ns01,1001,26/12/26 1:05pm,nasi lemak biasa ,2,5.00,paid\ns01,1001,26/12/26 1:05pm,nasi lemak biasa ,2,5.00,paid\nS01,1002,2026-12-26 13:10,Mi Goreng Mamak,-1,7.00,\nS02,2001,26/12/26 2:15pm,chicken chop,1,,PAID\nS02,2002,2026-12-26 14:20,Cheesy Fries,3,5.50,pending';
+function parse(t){return t.replace(/\r/g,'').split('\n').filter(function(l){return l.trim()}).map(function(l){var out=[],c='',q=false;for(var i=0;i<l.length;i++){var ch=l[i];if(ch==='"'){if(q&&l[i+1]==='"'){c+='"';i++}else q=!q}else if(ch===','&&!q){out.push(c);c=''}else c+=ch}out.push(c);return out})}
+function time(s){var p=function(n){return String(n).padStart(2,'0')},m,y,mo,da,h,mi;
+  if(m=s.match(/^(\d{4})-(\d\d)-(\d\d) (\d{1,2}):(\d\d)$/)){y=+m[1];mo=+m[2];da=+m[3];h=+m[4];mi=+m[5]}
+  else if(m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4}) (\d{1,2}):(\d\d)\s*(am|pm)?$/i)){da=+m[1];mo=+m[2];y=+m[3];if(y<100)y+=2000;h=+m[4];mi=+m[5];if(m[6]){if(h<1||h>12)return '';h=h%12+(/pm/i.test(m[6])?12:0)}}
+  else return '';
+  var dt=new Date(y,mo-1,da);if(dt.getMonth()!==mo-1||h>23||mi>59)return '';
+  return y+'-'+p(mo)+'-'+p(da)+' '+p(h)+':'+p(mi)}
+function clean(rows){
+  var d=db(),seen={},good=[],report=[],cls=[];
+  var head=rows[0].map(function(h){return h.trim().toLowerCase()});
+  if(COLS.some(function(c){return head.indexOf(c)<0}))return null;
+  rows.slice(1).forEach(function(r,n){
+    var g=function(c){return (r[head.indexOf(c)]||'').trim()};
+    var stall=g('stall_id').toUpperCase(),id=g('order_id'),t=time(g('order_time')),item=g('item_name'),q=Number(g('quantity')),price=Number(g('unit_price_rm')),st=g('payment_status').toLowerCase(),bad=[];
+    var v=d&&d.vendors[Number(stall.slice(1))-1];
+    var menu=d?d.menu.filter(function(m){return !v||m.vendor_id===v.id}):[];
+    var hit=menu.filter(function(m){return m.name.toLowerCase()===item.toLowerCase()})[0];
+    if(hit){item=hit.name;if(!g('unit_price_rm'))price=hit.price}else bad.push('item not on menu');
+    if(!/^S0[1-3]$/.test(stall))bad.push('unknown stall');
+    if(!id)bad.push('no order ID');
+    if(!t)bad.push('bad date');
+    if(!(q>0&&q===Math.floor(q)))bad.push('bad quantity');
+    if(!(price>0))bad.push('bad price');
+    st=st?st[0].toUpperCase()+st.slice(1):'';
+    if(['Paid','Pending','Unpaid'].indexOf(st)<0)bad.push('bad payment status');
+    var k=stall+'|'+id+'|'+item.toLowerCase(),dup=seen[k];seen[k]=1;
+    var result=dup?'Removed: duplicate':bad.length?'Flagged: '+bad.join(', '):'Clean';
+    if(result==='Clean')good.push({stall:stall,id:id,time:t,item:item,qty:q,price:price,status:st});
+    report.push([n+1,stall,id,t||g('order_time'),item,g('quantity'),price>0?price.toFixed(2):g('unit_price_rm'),st,result]);cls.push(result==='Clean'?'':'bad');
+  });
+  return {good:good,report:report,cls:cls};
+}
+function cleaning(){
+  var out=el('div');
+  function run(text){
+    out.textContent='';var rows=parse(text),res=rows.length>1&&clean(rows);
+    if(!res){out.appendChild(el('p',{text:'The file needs these columns: '+COLS.join(', ')}));return}
+    localStorage.setItem(IMP,JSON.stringify(res.good));
+    out.appendChild(el('h2',{text:'Before cleaning'}));out.appendChild(table(COLS,rows.slice(1)));
+    out.appendChild(el('h2',{text:'After cleaning: '+res.good.length+' of '+(rows.length-1)+' rows kept'}));
+    out.appendChild(table(['row'].concat(COLS,['result']),res.report,res.cls));
+    var csv=[COLS.join(',')].concat(res.good.map(function(x){return [x.stall,x.id,x.time,x.item,x.qty,x.price.toFixed(2),x.status].map(function(c){c=String(c);if(/^[=+\-@]/.test(c))c="'"+c;return /[",]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c}).join(',')})).join('\n');
+    out.appendChild(el('p',{},[el('a',{class:'vx-btn',download:'vendora_clean.csv',href:'data:text/csv;charset=utf-8,'+encodeURIComponent(csv),text:'Download clean CSV'})]));
+  }
+  var file=el('input',{type:'file',accept:'.csv','aria-label':'Choose a CSV file'});
+  file.onchange=function(){var f=file.files[0];if(f){var r=new FileReader();r.onload=function(){run(r.result)};r.readAsText(f)}};
+  open('Data cleaning',[el('p',{text:'Upload a stall sales CSV. Vendora standardises it, removes duplicates and flags errors.'}),el('button',{class:'vx-btn',text:'Load sample data',on:function(){run(SAMPLE)}}),file,out]);
+}
+document.head.appendChild(style);
+var bar=document.getElementById('bar');
+bar.appendChild(el('button',{class:'vx-btn',text:'Data cleaning',on:cleaning}));
+bar.appendChild(el('button',{class:'vx-btn',text:'Stall comparison',on:comparison}));
+cleaning();
+})();
+</script></body></html>
